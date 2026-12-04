@@ -27,12 +27,13 @@ jobs:
         env:
           EPINAL_PREVIEW: '1'
         run: |
-          flutter build apk --debug --dart-define=EPINAL_PREVIEW=true
+          flutter build apk --release --dart-define=EPINAL_PREVIEW=true
           TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)"
-          "$TOOLS/aapt" dump badging build/app/outputs/flutter-apk/app-debug.apk | grep -F "package: name='com.epinal.reader.preview'"
+          "$TOOLS/apksigner" verify --verbose build/app/outputs/flutter-apk/app-release.apk
+          "$TOOLS/aapt" dump badging build/app/outputs/flutter-apk/app-release.apk | grep -F "package: name='com.epinal.reader.preview'"
       - uses: actions/upload-artifact@v4
         with:
           name: Epinal-Android-Preview
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 7

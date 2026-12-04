@@ -34,7 +34,14 @@ android {
             // Opt-in, isolated preview; never changes the released application id.
             if (System.getenv("EPINAL_PREVIEW") == "1") applicationIdSuffix = ".preview"
         }
-        release { signingConfig = signingConfigs.getByName("release") }
+        release {
+            if (System.getenv("EPINAL_PREVIEW") == "1") {
+                applicationIdSuffix = ".preview"
+                signingConfig = signingConfigs.getByName("debug")
+            } else {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 }
 flutter { source = "../.." }

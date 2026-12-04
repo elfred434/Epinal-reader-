@@ -32,7 +32,7 @@ class FakeNovelApi extends NovelApi {
   @override
   Future<(List<String>, bool)> content(
     String slug,
-    int number, {
+    num number, {
     bool requireFresh = false,
   }) async => (['Une <em>belle</em> journée.'], false);
 }

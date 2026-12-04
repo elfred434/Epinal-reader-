@@ -17,38 +17,82 @@ class AppUpdate {
 class Updater {
   static const api =
       'https://api.github.com/repos/elfred434/Epinal-reader-/releases/latest';
+  static const preview = bool.fromEnvironment('EPINAL_PREVIEW');
+  static const previewApi =
+      'https://api.github.com/repos/elfred434/Epinal-reader-/releases?per_page=100';
   static const native = MethodChannel('com.epinal.reader/native');
   static Future<AppUpdate?> check() async {
     final r = await http
-        .get(Uri.parse(api), headers: {'Accept': 'application/vnd.github+json'})
+        .get(
+          Uri.parse(preview ? previewApi : api),
+          headers: {'Accept': 'application/vnd.github+json'},
+        )
         .timeout(const Duration(seconds: 20));
     if (r.statusCode == 404) return null;
     if (r.statusCode != 200)
       throw Exception('GitHub indisponible (${r.statusCode}).');
     final info = await PackageInfo.fromPlatform();
+    final data = jsonDecode(r.body);
+    final installed = int.tryParse(info.buildNumber) ?? 0;
+    if (preview)
+      return parsePreviewReleases(data as List, installedBuild: installed);
     return parseRelease(
-      jsonDecode(r.body) as Map<String, dynamic>,
-      installedBuild: int.tryParse(info.buildNumber) ?? 0,
+      data as Map<String, dynamic>,
+      installedBuild: installed,
+    );
+  }
+
+  static AppUpdate? parsePreviewReleases(
+    List<dynamic> releases, {
+    required int installedBuild,
+  }) {
+    final candidates = releases
+        .whereType<Map<String, dynamic>>()
+        .where(
+          (r) =>
+              r['draft'] == false &&
+              r['prerelease'] == true &&
+              RegExp(
+                r'^epinal-test-v[1-9][0-9]*$',
+              ).hasMatch(r['tag_name'] as String? ?? ''),
+        )
+        .toList();
+    candidates.sort(
+      (a, b) => int.parse(
+        (b['tag_name'] as String).substring(13),
+      ).compareTo(int.parse((a['tag_name'] as String).substring(13))),
+    );
+    if (candidates.isEmpty) return null;
+    return parseRelease(
+      candidates.first,
+      installedBuild: installedBuild,
+      previewChannel: true,
     );
   }
 
   static AppUpdate? parseRelease(
     Map<String, dynamic> j, {
     required int installedBuild,
+    bool previewChannel = false,
   }) {
     final version = j['tag_name'] as String? ?? '';
-    final match = RegExp(r'^v1\.0\.(\d+)$').firstMatch(version);
+    final match =
+        (previewChannel
+                ? RegExp(r'^epinal-test-v([1-9][0-9]*)$')
+                : RegExp(r'^v1\.0\.(\d+)$'))
+            .firstMatch(version);
     if (match == null) throw Exception('Version GitHub non reconnue.');
     final build = int.parse(match.group(1)!);
     if (build <= installedBuild) return null;
     final assets = j['assets'] as List;
-    const fileName = 'Epinal.apk';
+    final fileName = previewChannel ? 'Epinal-Romans-Test.apk' : 'Epinal.apk';
     final asset = assets.where((a) => a['name'] == fileName).firstOrNull;
     if (asset == null) throw Exception('APK absent de la version publiée.');
     final url = Uri.parse(asset['browser_download_url'] as String);
     if (url.scheme != 'https' ||
         url.host != 'github.com' ||
-        !url.path.startsWith('/elfred434/Epinal-reader-/releases/download/')) {
+        url.path !=
+            '/elfred434/Epinal-reader-/releases/download/$version/$fileName') {
       throw Exception('Adresse de téléchargement incorrecte.');
     }
     final digest = asset['digest'] as String? ?? '';

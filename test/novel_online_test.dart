@@ -11,7 +11,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class CountingApi extends NovelApi {
-  final List<int> requested = [];
+  final List<num> requested = [];
   int listCalls = 0;
   bool changeList = false;
   @override
@@ -38,7 +38,7 @@ class CountingApi extends NovelApi {
   @override
   Future<(List<String>, bool)> content(
     String slug,
-    int number, {
+    num number, {
     bool requireFresh = false,
   }) async {
     requested.add(number);
@@ -283,4 +283,67 @@ void main() {
       }
     },
   );
+  test('chapitres décimaux : API, cache, EPUB et comparaison', () async {
+    final urls = <String>[];
+    final api = NovelApi(
+      client: MockClient((req) async {
+        urls.add(req.url.path);
+        if (req.url.path.endsWith('/chapters'))
+          return http.Response(
+            '[{"chapterNumber":1.2,"title":"Un deux"},{"chapterNumber":0,"title":"Prologue"},{"chapterNumber":1.1,"title":"Un un"},{"chapterNumber":2.0,"title":"Deux"}]',
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        return http.Response(
+          '{"paragraphs":[{"content":"Texte"}]}',
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    final dir = await Directory.systemTemp.createTemp('epinal-decimal-');
+    try {
+      final cache = OnlineDownloadCache(dir);
+      final (chapters, contents) = await OnlineNovelDownloader(api, cache)
+          .collect(
+            'possibility-of-change',
+            refresh: false,
+            cancelled: () => false,
+          );
+      expect(chapters.map((c) => c.number).toList(), [0, 1.1, 1.2, 2]);
+      expect(urls, contains('/api/chapters/possibility-of-change/chapter-1.1'));
+      expect(urls, contains('/api/chapters/possibility-of-change/chapter-2'));
+      expect(await cache.read('possibility-of-change', 1.1), ['Texte']);
+      final epub = buildOnlineEpub(novel, chapters, contents);
+      expect((await EpubReader.openBook(epub)).Title, novel.title);
+      final archive = ZipDecoder().decodeBytes(epub, verify: true);
+      expect(archive.findFile('OEBPS/chapter-1.1.xhtml'), isNotNull);
+      final modified = Map<num, List<String>>.from(contents)
+        ..[1.1] = ['Corrigé'];
+      final comparison = compareEditions([
+        epub,
+        buildOnlineEpub(novel, chapters, modified),
+      ]);
+      expect(comparison.conflicts.single.path, 'OEBPS/chapter-1.1.xhtml');
+    } finally {
+      await dir.delete(recursive: true);
+    }
+  });
+  test('couvertures : extraction et origine autorisée', () {
+    const cover = 'https://novelfrance.fr/uploads/covers/example.webp';
+    expect(
+      OnlineNovel.fromJson({
+        'slug': 'roman',
+        'title': 'Roman',
+        'coverImageUrl': cover,
+      }).coverUrl,
+      cover,
+    );
+    expect(validCoverUrl('https://evil.test/uploads/covers/a.webp'), isNull);
+    expect(
+      validCoverUrl('http://novelfrance.fr/uploads/covers/a.webp'),
+      isNull,
+    );
+    expect(validCoverUrl('https://novelfrance.fr/other/a.webp'), isNull);
+  });
 }

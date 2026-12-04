@@ -275,11 +275,6 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
   }
 
   Future<void> checkUpdate({bool quiet = false}) async {
-    if (const bool.fromEnvironment('EPINAL_PREVIEW')) {
-      if (!quiet)
-        snack('Les mises à jour sont désactivées dans cette version de test.');
-      return;
-    }
     if (checking) return;
     checking = true;
     try {
@@ -295,7 +290,7 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
         builder: (context) => AlertDialog(
           title: const Text('Mise à jour disponible'),
           content: Text(
-            'La version ${update.version.substring(1)} est disponible. Elle conserve votre bibliothèque et remplace la version installée après votre confirmation Android.',
+            'La version ${update.version} est disponible. Elle conserve votre bibliothèque et remplace la version installée après votre confirmation Android.',
           ),
           actions: [
             TextButton(

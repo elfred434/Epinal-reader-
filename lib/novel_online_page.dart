@@ -132,7 +132,8 @@ class _NovelOnlinePageState extends State<NovelOnlinePage> {
                   itemBuilder: (context, index) {
                     final novel = novels[index];
                     return ListTile(
-                      leading: const Icon(Icons.menu_book_outlined),
+                      leading: NovelCover(novel: novel, width: 48, height: 68),
+                      isThreeLine: true,
                       title: Text(novel.title),
                       subtitle: Text(
                         '${novel.author} · ${novel.chapterCount} chapitre(s)',
@@ -167,6 +168,40 @@ class _NovelOnlinePageState extends State<NovelOnlinePage> {
       ],
     ),
   );
+}
+
+class NovelCover extends StatelessWidget {
+  const NovelCover({
+    super.key,
+    required this.novel,
+    this.width = 100,
+    this.height = 145,
+  });
+  final OnlineNovel novel;
+  final double width, height;
+  @override
+  Widget build(BuildContext context) {
+    Widget placeholder() => Container(
+      width: width,
+      height: height,
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: const Icon(Icons.menu_book_outlined),
+    );
+    final url = validCoverUrl(novel.coverUrl);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(5),
+      child: url == null
+          ? placeholder()
+          : Image.network(
+              url.toString(),
+              width: width,
+              height: height,
+              fit: BoxFit.cover,
+              cacheWidth: 300,
+              errorBuilder: (_, _, _) => placeholder(),
+            ),
+    );
+  }
 }
 
 String _error(Object e) => e is FormatException
@@ -311,6 +346,24 @@ class _NovelDetailPageState extends State<NovelDetailPage> {
       if (book == null) {
         final created = await widget.library.importFile(temp);
         await widget.library.prefs.setString(key, created.id);
+        // A cover failure must never discard a successfully imported book or
+        // overwrite a user's previously customized cover.
+        if (!created.hasCover && widget.novel.coverUrl.isNotEmpty) {
+          File? coverFile;
+          try {
+            final bytes = await widget.api.cover(widget.novel.coverUrl);
+            if (bytes != null) {
+              coverFile = File('${temp.path}.cover');
+              await coverFile.writeAsBytes(bytes, flush: true);
+              await widget.library.setCustomCover(created, coverFile);
+            }
+          } catch (_) {
+            /* Missing or invalid cover: keep the book. */
+          } finally {
+            if (coverFile != null && await coverFile.exists())
+              await coverFile.delete();
+          }
+        }
         await cache.clear(widget.novel.slug);
         if (mounted)
           ScaffoldMessenger.of(context).showSnackBar(
@@ -410,6 +463,14 @@ class _NovelDetailPageState extends State<NovelDetailPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Center(
+                        child: NovelCover(
+                          novel: widget.novel,
+                          width: 120,
+                          height: 170,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                       Text(
                         widget.novel.author,
                         style: Theme.of(context).textTheme.titleMedium,
@@ -456,7 +517,7 @@ class _NovelDetailPageState extends State<NovelDetailPage> {
 }
 
 Uint8List _build(
-  (OnlineNovel, List<OnlineChapter>, Map<int, List<String>>) args,
+  (OnlineNovel, List<OnlineChapter>, Map<num, List<String>>) args,
 ) => buildOnlineEpub(args.$1, args.$2, args.$3);
 
 class OnlineChapterPage extends StatefulWidget {

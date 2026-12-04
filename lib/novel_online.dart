@@ -75,6 +75,31 @@ class NovelApi {
     return (jsonDecode(utf8.decode(bytes.takeBytes())), stale);
   }
 
+  Future<Uint8List?> cover(String value) async {
+    final uri = validCoverUrl(value);
+    if (uri == null) return null;
+    final request = http.Request('GET', uri)..followRedirects = false;
+    final response = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200 ||
+        !(response.headers['content-type'] ?? '').toLowerCase().startsWith(
+          'image/',
+        ))
+      return null;
+    final data = BytesBuilder(copy: false);
+    var size = 0;
+    await for (final chunk in response.stream.timeout(
+      const Duration(seconds: 30),
+    )) {
+      size += chunk.length;
+      if (size > 12 * 1024 * 1024)
+        throw const FormatException('Couverture trop volumineuse.');
+      data.add(chunk);
+    }
+    return size == 0 ? null : data.takeBytes();
+  }
+
   Future<(List<OnlineNovel>, bool, bool)> browse({
     int page = 1,
     String search = '',
@@ -118,10 +143,13 @@ class NovelApi {
 
   Future<(List<String>, bool)> content(
     String slug,
-    int number, {
+    num number, {
     bool requireFresh = false,
   }) async {
-    if (number < 0 || number > 10000000)
+    if (!number.isFinite ||
+        number < 0 ||
+        number > 10000000 ||
+        !RegExp(r'^\d+(?:\.\d+)?$').hasMatch(number.toString()))
       throw const FormatException('Numéro de chapitre invalide.');
     final (data, stale) = await _get(
       '/api/chapters/${validSlug(slug)}/chapter-$number',
@@ -145,8 +173,9 @@ class OnlineNovel {
     required this.author,
     required this.description,
     required this.chapterCount,
+    this.coverUrl = '',
   });
-  final String slug, title, author, description;
+  final String slug, title, author, description, coverUrl;
   final int chapterCount;
   factory OnlineNovel.fromJson(dynamic value) {
     if (value is! Map || value['slug'] is! String || value['title'] is! String)
@@ -164,25 +193,34 @@ class OnlineNovel {
       author: field('author', max: 300),
       description: field('description', max: 10000),
       chapterCount: count is int && count >= 0 ? count : 0,
+      coverUrl:
+          validCoverUrl(field('coverImageUrl', max: 2000))?.toString() ?? '',
     );
   }
 }
 
 class OnlineChapter {
   const OnlineChapter(this.number, this.title);
-  final int number;
+  final num number;
   final String title;
   factory OnlineChapter.fromJson(dynamic value) {
     if (value is! Map ||
-        value['chapterNumber'] is! int ||
-        (value['chapterNumber'] as int) < 0 ||
-        (value['chapterNumber'] as int) > 10000000 ||
-        value['title'] is! String)
+        value['chapterNumber'] is! num ||
+        value['title'] is! String) {
       throw const FormatException('Chapitre invalide.');
+    }
+    final raw = value['chapterNumber'] as num;
+    if (!raw.isFinite ||
+        raw < 0 ||
+        raw > 10000000 ||
+        !RegExp(r'^\d+(?:\.\d+)?$').hasMatch(raw.toString())) {
+      throw const FormatException('Numéro de chapitre invalide.');
+    }
     final title = value['title'] as String;
     if (title.length > 500)
       throw const FormatException('Titre de chapitre trop long.');
-    return OnlineChapter(value['chapterNumber'] as int, title);
+    final number = raw == raw.truncateToDouble() ? raw.toInt() : raw;
+    return OnlineChapter(number, title);
   }
 }
 
@@ -212,7 +250,7 @@ String safeChapterHtml(String source) {
 Uint8List buildOnlineEpub(
   OnlineNovel novel,
   List<OnlineChapter> chapters,
-  Map<int, List<String>> contents,
+  Map<num, List<String>> contents,
 ) {
   NovelApi.validSlug(novel.slug);
   if (chapters.isEmpty ||
@@ -320,7 +358,7 @@ class OnlineDownloadCache {
     );
   }
 
-  Future<List<String>?> read(String slug, int number) async {
+  Future<List<String>?> read(String slug, num number) async {
     final file = File('${_dir(slug).path}/$number.json');
     if (!await file.exists()) return null;
     try {
@@ -331,7 +369,7 @@ class OnlineDownloadCache {
     return null;
   }
 
-  Future<void> save(String slug, int number, List<String> paragraphs) async {
+  Future<void> save(String slug, num number, List<String> paragraphs) async {
     final file = File('${_dir(slug).path}/$number.json');
     final stage = File('${file.path}.tmp');
     try {
@@ -356,7 +394,7 @@ class OnlineNovelDownloader {
   final OnlineDownloadCache cache;
   final Duration pause;
 
-  Future<(List<OnlineChapter>, Map<int, List<String>>)> collect(
+  Future<(List<OnlineChapter>, Map<num, List<String>>)> collect(
     String slug, {
     required bool refresh,
     required bool Function() cancelled,
@@ -367,7 +405,7 @@ class OnlineNovelDownloader {
       throw const FormatException('Aucun chapitre disponible.');
     onProgress?.call(0, items.length);
     await cache.prepare(slug, items, refresh: refresh);
-    final content = <int, List<String>>{};
+    final content = <num, List<String>>{};
     var bytes = 0;
     for (final chapter in items) {
       if (cancelled())
@@ -418,4 +456,22 @@ class OnlineNovelDownloader {
     }
     return (items, content);
   }
+}
+
+/// Cover URLs come from a remote catalogue; never load arbitrary origins.
+Uri? validCoverUrl(String value) {
+  final uri = Uri.tryParse(value);
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.host != 'novelfrance.fr' ||
+      !uri.hasAbsolutePath ||
+      !uri.path.startsWith('/uploads/covers/') ||
+      !uri.isAbsolute ||
+      uri.userInfo.isNotEmpty ||
+      uri.hasPort ||
+      uri.hasQuery ||
+      uri.hasFragment ||
+      uri.pathSegments.any((p) => p == '.' || p == '..'))
+    return null;
+  return uri;
 }

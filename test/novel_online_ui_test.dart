@@ -1,0 +1,72 @@
+import 'dart:io';
+import 'package:epinal_reader/novel_online.dart';
+import 'package:epinal_reader/novel_online_page.dart';
+import 'package:epinal_reader/storage.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class FakeNovelApi extends NovelApi {
+  @override
+  Future<(List<OnlineNovel>, bool, bool)> browse({
+    int page = 1,
+    String search = '',
+  }) async => (
+    [
+      const OnlineNovel(
+        slug: 'roman',
+        title: 'Mon roman',
+        author: 'Une autrice',
+        description: 'Une histoire',
+        chapterCount: 1,
+      ),
+    ],
+    false,
+    false,
+  );
+  @override
+  Future<(List<OnlineChapter>, bool)> chapters(
+    String slug, {
+    bool requireFresh = false,
+  }) async => ([const OnlineChapter(1, 'Première page')], false);
+  @override
+  Future<(List<String>, bool)> content(
+    String slug,
+    int number, {
+    bool requireFresh = false,
+  }) async => (['Une <em>belle</em> journée.'], false);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('catalogue puis lecture d’un chapitre via le service', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = Directory.systemTemp.createTempSync('epinal-online-ui-');
+    final api = FakeNovelApi();
+    try {
+      final library = Library()
+        ..dir = dir
+        ..prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NovelOnlinePage(library: library, api: api),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Mon roman'), findsOneWidget);
+      await tester.tap(find.text('Mon roman'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ajouter à ma bibliothèque'), findsOneWidget);
+      expect(find.text('Première page'), findsOneWidget);
+      await tester.tap(find.text('Première page'));
+      await tester.pumpAndSettle();
+      expect(find.text('Une belle journée.'), findsOneWidget);
+      expect(find.text('Précédent'), findsOneWidget);
+    } finally {
+      api.close();
+      dir.deleteSync(recursive: true);
+    }
+  });
+}

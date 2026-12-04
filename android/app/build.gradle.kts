@@ -29,7 +29,13 @@ android {
             }
         }
     }
-    buildTypes { release { signingConfig = signingConfigs.getByName("release") } }
+    buildTypes {
+        debug {
+            // Opt-in, isolated preview; never changes the released application id.
+            if (System.getenv("EPINAL_PREVIEW") == "1") applicationIdSuffix = ".preview"
+        }
+        release { signingConfig = signingConfigs.getByName("release") }
+    }
 }
 flutter { source = "../.." }
 dependencies { implementation("androidx.core:core:1.15.0") }

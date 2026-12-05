@@ -5,7 +5,6 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:html/parser.dart' as html;
 import 'package:path_provider/path_provider.dart';
 
@@ -492,7 +491,7 @@ class _NovelBackupPageState extends State<NovelBackupPage> {
         ),
         const SizedBox(height: 12),
         const Text(
-          'Les EPUB, chapitres téléchargés et profils vocaux ne sont pas inclus. Exportez séparément chaque livre depuis la bibliothèque.',
+          'Les EPUB et chapitres téléchargés ne sont pas inclus. Exportez séparément chaque livre depuis la bibliothèque.',
         ),
         const SizedBox(height: 16),
         FilledButton.icon(
@@ -1089,16 +1088,10 @@ class OnlineChapterPage extends StatefulWidget {
 class _OnlineChapterPageState extends State<OnlineChapterPage> {
   late int index;
   List<String> paragraphs = [];
-  bool loading = false,
-      stale = false,
-      offline = false,
-      auto = false,
-      speaking = false;
-  bool follow = true;
+  bool loading = false, stale = false, offline = false, auto = false;
   String? error;
-  int generation = 0, speechGeneration = 0, activeParagraph = 0;
-  double fontSize = 18, speed = 1, pitch = 1;
-  final tts = FlutterTts();
+  int generation = 0;
+  double fontSize = 18;
   final scroll = ScrollController();
   NovelProgress get progress => NovelProgress(widget.library.prefs);
   OnlineDownloadCache get readingCache => OnlineDownloadCache(
@@ -1113,39 +1106,25 @@ class _OnlineChapterPageState extends State<OnlineChapterPage> {
       14,
       32,
     );
-    speed = (widget.library.prefs.getDouble('novelreader.speed') ?? 1).clamp(
-      .7,
-      1.6,
-    );
-    pitch = (widget.library.prefs.getDouble('novelreader.pitch') ?? 1).clamp(
-      .6,
-      1.6,
-    );
-    follow = widget.library.prefs.getBool('novelreader.follow') ?? true;
     load();
   }
 
   @override
   void dispose() {
     generation++;
-    speechGeneration++;
-    if (speaking) unawaited(tts.stop().then<void>((_) {}, onError: (_) {}));
     scroll.dispose();
     super.dispose();
   }
 
-  Future<void> load({bool startAudio = false}) async {
+  Future<void> load() async {
     final run = ++generation;
     final chapter = widget.chapters[index];
-    await stopSpeech();
-    if (!mounted || run != generation) return;
     setState(() {
       loading = true;
       error = null;
       paragraphs = [];
       offline = false;
       stale = false;
-      activeParagraph = 0;
     });
     if (scroll.hasClients) scroll.jumpTo(0);
     try {
@@ -1206,189 +1185,11 @@ class _OnlineChapterPageState extends State<OnlineChapterPage> {
         offline = isOffline;
       });
       await progress.setRead(widget.novel, chapter, true);
-      if (startAudio && mounted && run == generation) await playSpeech();
     } catch (e) {
       if (mounted && run == generation) setState(() => error = _error(e));
     } finally {
       if (mounted && run == generation) setState(() => loading = false);
     }
-  }
-
-  Future<void> stopSpeech() async {
-    speechGeneration++;
-    final wasSpeaking = speaking;
-    if (mounted && wasSpeaking) setState(() => speaking = false);
-    if (wasSpeaking) {
-      try {
-        await tts.stop().timeout(const Duration(seconds: 5));
-      } catch (_) {}
-    }
-  }
-
-  Future<void> playSpeech() async {
-    if (paragraphs.isEmpty || speaking) return;
-    final run = ++speechGeneration;
-    if (activeParagraph >= paragraphs.length) activeParagraph = 0;
-    setState(() => speaking = true);
-    try {
-      await tts.setLanguage('fr-FR').timeout(const Duration(seconds: 10));
-      final voiceName = widget.library.prefs.getString(
-        'novelreader.voice.name',
-      );
-      final voiceLocale = widget.library.prefs.getString(
-        'novelreader.voice.locale',
-      );
-      if (voiceName != null && voiceLocale != null) {
-        await tts.setVoice({'name': voiceName, 'locale': voiceLocale});
-      }
-      await tts.setSpeechRate((speed * .5).clamp(.1, .8));
-      await tts.setPitch(pitch);
-      await tts.awaitSpeakCompletion(true);
-      for (var p = activeParagraph; p < paragraphs.length; p++) {
-        if (!mounted || run != speechGeneration) return;
-        setState(() => activeParagraph = p);
-        if (follow && scroll.hasClients && paragraphs.length > 1) {
-          final target =
-              scroll.position.maxScrollExtent * p / (paragraphs.length - 1);
-          scroll.animateTo(
-            target,
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeOut,
-          );
-        }
-        final text = paragraphs[p].trim();
-        // Keep utterances below Android's text length limits.
-        for (var offset = 0; offset < text.length; offset += 900) {
-          if (!mounted || run != speechGeneration) return;
-          await tts
-              .speak(
-                text.substring(offset, (offset + 900).clamp(0, text.length)),
-              )
-              .timeout(const Duration(minutes: 3));
-        }
-      }
-      if (!mounted || run != speechGeneration) return;
-      setState(() {
-        speaking = false;
-        activeParagraph = paragraphs.length;
-      });
-      if (auto && index + 1 < widget.chapters.length) {
-        setState(() => index++);
-        await load(startAudio: true);
-      }
-    } catch (_) {
-      if (mounted && run == speechGeneration)
-        setState(() {
-          speaking = false;
-          error = 'Lecture vocale indisponible sur cet appareil.';
-        });
-    }
-  }
-
-  Future<void> speechSettings() async {
-    List<Map<String, String>> voices = [];
-    try {
-      final raw = await tts.getVoices.timeout(const Duration(seconds: 10));
-      if (raw is List) {
-        voices = raw
-            .whereType<Map>()
-            .where(
-              (v) =>
-                  v['name'] is String &&
-                  v['locale'] is String &&
-                  (v['locale'] as String).toLowerCase().startsWith('fr'),
-            )
-            .map(
-              (v) => {
-                'name': v['name'] as String,
-                'locale': v['locale'] as String,
-              },
-            )
-            .take(100)
-            .toList();
-      }
-    } catch (_) {}
-    if (!mounted) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Voix et écoute',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-                ),
-                const Text(
-                  'Utilise une voix installée sur l’appareil. La disponibilité hors ligne dépend du moteur Android.',
-                ),
-                for (final voice in voices)
-                  ListTile(
-                    title: Text(voice['name']!),
-                    subtitle: Text(voice['locale']!),
-                    trailing:
-                        widget.library.prefs.getString(
-                                  'novelreader.voice.name',
-                                ) ==
-                                voice['name'] &&
-                            widget.library.prefs.getString(
-                                  'novelreader.voice.locale',
-                                ) ==
-                                voice['locale']
-                        ? const Icon(Icons.check)
-                        : null,
-                    onTap: () async {
-                      await widget.library.prefs.setString(
-                        'novelreader.voice.name',
-                        voice['name']!,
-                      );
-                      await widget.library.prefs.setString(
-                        'novelreader.voice.locale',
-                        voice['locale']!,
-                      );
-                      update(() {});
-                    },
-                  ),
-                if (voices.isEmpty)
-                  const Text(
-                    'Aucune voix française détectée. La voix système sera utilisée.',
-                  ),
-                Text('Hauteur : ${pitch.toStringAsFixed(1)}'),
-                Slider(
-                  value: pitch,
-                  min: .6,
-                  max: 1.6,
-                  divisions: 10,
-                  onChanged: (v) {
-                    setState(() => pitch = v);
-                    update(() {});
-                    widget.library.prefs.setDouble('novelreader.pitch', v);
-                  },
-                ),
-                SwitchListTile(
-                  title: const Text('Suivre le paragraphe lu'),
-                  value: follow,
-                  onChanged: (v) {
-                    setState(() => follow = v);
-                    update(() {});
-                    widget.library.prefs.setBool('novelreader.follow', v);
-                  },
-                ),
-                const Text(
-                  'Les nouveaux réglages prennent effet à la prochaine lecture.',
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   void next({bool previous = false}) {
@@ -1444,45 +1245,13 @@ class _OnlineChapterPageState extends State<OnlineChapterPage> {
                 selected: auto,
                 onSelected: (v) => setState(() => auto = v),
               ),
-              IconButton(
-                tooltip: speaking ? 'Mettre en pause' : 'Lire à voix haute',
-                onPressed: paragraphs.isEmpty
-                    ? null
-                    : () => speaking ? stopSpeech() : playSpeech(),
-                icon: Icon(speaking ? Icons.pause : Icons.volume_up_outlined),
-              ),
-              IconButton(
-                tooltip: 'Réglages de voix',
-                onPressed: speechSettings,
-                icon: const Icon(Icons.tune),
-              ),
-              Text('Vitesse ${speed.toStringAsFixed(1)}×'),
-              IconButton(
-                tooltip: 'Ralentir',
-                onPressed: () {
-                  setState(() => speed = (speed - .1).clamp(.7, 1.6));
-                  widget.library.prefs.setDouble('novelreader.speed', speed);
-                },
-                icon: const Icon(Icons.remove),
-              ),
-              IconButton(
-                tooltip: 'Accélérer',
-                onPressed: () {
-                  setState(() => speed = (speed + .1).clamp(.7, 1.6));
-                  widget.library.prefs.setDouble('novelreader.speed', speed);
-                },
-                icon: const Icon(Icons.add),
-              ),
             ],
           ),
         ),
         Expanded(
           child: NotificationListener<ScrollEndNotification>(
             onNotification: (n) {
-              if (auto &&
-                  !speaking &&
-                  n.dragDetails != null &&
-                  n.metrics.extentAfter < 30)
+              if (auto && n.dragDetails != null && n.metrics.extentAfter < 30)
                 next();
               return false;
             },
@@ -1492,14 +1261,9 @@ class _OnlineChapterPageState extends State<OnlineChapterPage> {
               itemCount: paragraphs.length,
               itemBuilder: (c, i) => Padding(
                 padding: const EdgeInsets.only(bottom: 14),
-                child: Container(
-                  color: speaking && i == activeParagraph
-                      ? Theme.of(context).colorScheme.primaryContainer
-                      : null,
-                  child: Text(
-                    paragraphs[i],
-                    style: TextStyle(fontSize: fontSize, height: 1.55),
-                  ),
+                child: Text(
+                  paragraphs[i],
+                  style: TextStyle(fontSize: fontSize, height: 1.55),
                 ),
               ),
             ),

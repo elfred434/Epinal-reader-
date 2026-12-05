@@ -23,10 +23,8 @@ void main() {
                   context: context,
                   isScrollControlled: true,
                   showDragHandle: true,
-                  builder: (_) => const ReaderActionsSheet(
-                    speaking: false,
-                    modeLabel: 'Long strip',
-                  ),
+                  builder: (_) =>
+                      const ReaderActionsSheet(modeLabel: 'Long strip'),
                 );
               },
               child: const Text('Ouvrir'),
@@ -41,6 +39,7 @@ void main() {
     await tester.drag(find.byType(ListView).last, const Offset(0, -500));
     await tester.pumpAndSettle();
     expect(find.text('Mode de lecture'), findsOneWidget);
+    expect(find.text('Lire cette page à voix haute'), findsNothing);
     await tester.tap(find.text('Mode de lecture'));
     await tester.pumpAndSettle();
     expect(result, ReaderAction.mode);

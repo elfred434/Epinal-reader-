@@ -8,18 +8,12 @@ enum ReaderAction {
   highlights,
   mode,
   settings,
-  speak,
 }
 
 /// All secondary reader tools have a name and are grouped by purpose.
 class ReaderActionsSheet extends StatelessWidget {
-  final bool speaking;
   final String modeLabel;
-  const ReaderActionsSheet({
-    super.key,
-    required this.speaking,
-    required this.modeLabel,
-  });
+  const ReaderActionsSheet({super.key, required this.modeLabel});
 
   @override
   Widget build(BuildContext context) {
@@ -114,15 +108,6 @@ class ReaderActionsSheet extends StatelessWidget {
                     Icons.text_fields,
                     'Confort de lecture',
                     'Taille du texte et couleurs',
-                  ),
-                  item(
-                    ReaderAction.speak,
-                    speaking
-                        ? Icons.stop_circle_outlined
-                        : Icons.volume_up_outlined,
-                    speaking
-                        ? 'Arrêter la lecture vocale'
-                        : 'Lire cette page à voix haute',
                   ),
                 ],
               ),

@@ -2,7 +2,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_epub_viewer/flutter_epub_viewer.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'storage.dart';
 import 'reading_mode.dart';
 import 'reading_mode_picker.dart';
@@ -20,12 +19,11 @@ class Reader extends StatefulWidget {
 
 class _ReaderState extends State<Reader> {
   final EpubController controller = EpubController();
-  final FlutterTts tts = FlutterTts();
   final GlobalKey<PageFlipLayerState> flipLayer =
       GlobalKey<PageFlipLayerState>();
   List<EpubChapter> chapters = [];
   EpubTextSelection? selected;
-  bool highlightsLoaded = false, speaking = false;
+  bool highlightsLoaded = false;
   late int font;
   late int theme;
   late ReadingMode readingMode;
@@ -41,15 +39,6 @@ class _ReaderState extends State<Reader> {
     theme = store.prefs.getInt('reader.theme') ?? 0;
     readingMode = ReadingMode.fromStorage(store.prefs.getString('reader.mode'));
     initialCfi = book.cfi;
-    tts.setCompletionHandler(() {
-      if (mounted) setState(() => speaking = false);
-    });
-  }
-
-  @override
-  void dispose() {
-    tts.stop();
-    super.dispose();
   }
 
   EpubTheme readingTheme() => theme == 2
@@ -454,8 +443,7 @@ class _ReaderState extends State<Reader> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (_) =>
-          ReaderActionsSheet(speaking: speaking, modeLabel: readingMode.label),
+      builder: (_) => ReaderActionsSheet(modeLabel: readingMode.label),
     );
     if (!mounted || action == null) return;
     switch (action) {
@@ -473,8 +461,6 @@ class _ReaderState extends State<Reader> {
         selectReadingMode();
       case ReaderAction.settings:
         options();
-      case ReaderAction.speak:
-        speakPage();
     }
   }
 
@@ -568,28 +554,6 @@ class _ReaderState extends State<Reader> {
         ),
       ),
     );
-  }
-
-  Future<void> speakPage() async {
-    if (speaking) {
-      await tts.stop();
-      if (mounted) setState(() => speaking = false);
-      return;
-    }
-    try {
-      final text =
-          (await controller.extractCurrentPageText()).text?.trim() ?? '';
-      if (text.isEmpty) {
-        message('Aucun texte à lire sur cette page.');
-        return;
-      }
-      await tts.setLanguage('fr-FR');
-      await tts.setSpeechRate(.5);
-      if (mounted) setState(() => speaking = true);
-      await tts.speak(text);
-    } catch (_) {
-      message('La lecture vocale est indisponible sur cet appareil.');
-    }
   }
 
   @override

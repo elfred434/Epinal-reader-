@@ -6,7 +6,7 @@ Lecteur EPUB Android en français. L’application conserve l’identifiant `com
 - Import de fichiers EPUB, bibliothèque locale, recherche par titre/auteur, détection des doublons, couverture lorsque disponible, suppression sans toucher au fichier d’origine.
 - Lecture EPUB 2/3 sans DRM grâce à `flutter_epub_viewer` / EPUB.js : table des matières, navigation, position et progression, recherche dans le texte.
 - Signets, surlignages jaunes et notes locales. Sélectionner du texte puis choisir **Surligner la sélection** dans le menu de lecture ; retrouver ou supprimer les passages depuis **Passages et notes**.
-- Taille de texte, thèmes clair/sépia/sombre et pagination ou défilement ; lecture vocale de la page courante (moteur et voix Android requis).
+- Taille de texte, thèmes clair/sépia/sombre et pagination ou défilement.
 - Vérification de la dernière GitHub Release au démarrage et manuellement depuis Paramètres → Vérifier les mises à jour, téléchargement de l’APK, contrôle SHA-256 et ouverture de l’installateur système.
 - Les livres importés dans la version native précédente sont copiés à la première ouverture. Les positions de cette ancienne version, enregistrées en pixels plutôt qu’en CFI, ne sont pas converties. Les fichiers d’origine restent intacts.
 
@@ -19,7 +19,6 @@ Le workflow a besoin des secrets Actions `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`,
 
 ## Limites et confidentialité
 - Les données et livres sont locaux ; les sauvegarder séparément. Pas encore de synchronisation, sauvegarde/export d’annotations, dictionnaire, traductions ni collections.
-- La synthèse vocale lit la page affichée, pas automatiquement tout le livre. La voix dépend de l’appareil ; elle est actuellement configurée en français.
 - Les EPUB avec DRM, scripts et mise en page fixe complexes ne sont pas garantis. Les scripts intégrés aux livres sont désactivés. Comme le moteur utilise une WebView, éviter les EPUB non fiables ; les ressources externes éventuelles peuvent nécessiter un accès réseau.
 - La compatibilité et l’installation par-dessus doivent être vérifiées sur de vrais appareils, avec des EPUB représentatifs et sur plusieurs versions d’Android.
 
@@ -48,7 +47,7 @@ Le lecteur tente de restaurer la position CFI lors d’un changement de mode. Le
 ## Bibliothèque
 - La bibliothèque présente un bouton **Importer**, une recherche par titre ou auteur, des filtres par catégorie et un compteur. Si aucun livre ne correspond, **Effacer les filtres** permet de revenir à la liste complète.
 - **Reprendre la lecture** rouvre le dernier livre ouvert. Les boutons de la bibliothèque permettent de basculer entre liste et cartes ; la vue choisie est enregistrée localement.
-- En lecture, les boutons en haut donnent accès au sommaire et au confort visuel. **Outils de lecture** regroupe la recherche, les signets, les passages, les modes et la lecture vocale ; la barre en bas indique la progression et permet de naviguer ou de poser un signet.
+- En lecture, les boutons en haut donnent accès au sommaire et au confort visuel. **Outils de lecture** regroupe la recherche, les signets, les passages, les modes de lecture ; la barre en bas indique la progression et permet de naviguer ou de poser un signet.
 - Dans le menu ⋮ d’un livre, **Choisir une image de couverture** accepte les fichiers JPG, PNG et WebP (12 Mo et 20 mégapixels maximum). La vignette est conservée dans le stockage privé, sans modifier le fichier EPUB ni l’image d’origine. **Restaurer la couverture EPUB** rétablit la couverture intégrée si elle existe, ou la vignette par défaut sinon.
 - Les réglages d’apparence, de catégories et de mise à jour sont regroupés dans l’écran **Paramètres**.
 

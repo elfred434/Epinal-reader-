@@ -89,6 +89,8 @@ void main() {
       }
       await tester.pump();
       expect(find.text('Une belle journée.'), findsOneWidget);
+      expect(find.byTooltip('Lire à voix haute'), findsNothing);
+      expect(find.byTooltip('Réglages de voix'), findsNothing);
       expect(find.text('Précédent'), findsOneWidget);
     } finally {
       api.close();

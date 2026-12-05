@@ -11,6 +11,9 @@ class FakeNovelApi extends NovelApi {
   Future<(List<OnlineNovel>, bool, bool)> browse({
     int page = 1,
     String search = '',
+    String genre = '',
+    String status = '',
+    String sort = '',
   }) async => (
     [
       const OnlineNovel(
@@ -43,7 +46,8 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    final dir = Directory.systemTemp.createTempSync('epinal-online-ui-');
+    final root = Directory.systemTemp.createTempSync('epinal-online-ui-');
+    final dir = Directory('${root.path}/books')..createSync();
     final api = FakeNovelApi();
     try {
       final library = Library()
@@ -57,16 +61,38 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Mon roman'), findsOneWidget);
       await tester.tap(find.text('Mon roman'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+      }
+      await tester.pump();
       expect(find.text('Ajouter à ma bibliothèque'), findsOneWidget);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Première page'), findsOneWidget);
       await tester.tap(find.text('Première page'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+      }
+      await tester.pump();
       expect(find.text('Une belle journée.'), findsOneWidget);
       expect(find.text('Précédent'), findsOneWidget);
     } finally {
       api.close();
-      dir.deleteSync(recursive: true);
+      root.deleteSync(recursive: true);
     }
   });
 }

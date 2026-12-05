@@ -103,8 +103,16 @@ class NovelApi {
   Future<(List<OnlineNovel>, bool, bool)> browse({
     int page = 1,
     String search = '',
+    String genre = '',
+    String status = '',
+    String sort = '',
   }) async {
-    if (page < 1 || page > 10000 || search.length > 80)
+    if (page < 1 ||
+        page > 10000 ||
+        search.length > 80 ||
+        (genre.isNotEmpty && !RegExp(r'^[a-z0-9-]{1,80}$').hasMatch(genre)) ||
+        !{'', 'ONGOING', 'COMPLETED'}.contains(status) ||
+        !{'', 'popular', 'rating'}.contains(sort))
       throw const FormatException('Recherche invalide.');
     final (data, stale) = await _get(
       '/api/novels',
@@ -112,6 +120,10 @@ class NovelApi {
         'page': '$page',
         'limit': '20',
         if (search.trim().isNotEmpty) 'search': search.trim(),
+        if (genre.isNotEmpty) 'genre': genre,
+        if (status.isNotEmpty) 'status': status,
+        if (sort.isNotEmpty) 'sort': sort,
+        if (sort.isNotEmpty) 'order': 'desc',
       },
     );
     if (data is! Map || data['novels'] is! List)
@@ -162,6 +174,10 @@ class NovelApi {
         throw const FormatException('Paragraphe illisible.');
       return p['content'] as String;
     }).toList();
+    final note = data['authorNote'];
+    if (note is String && note.trim().isNotEmpty) {
+      paragraphs.add('<strong>Note de l’auteur :</strong> $note');
+    }
     return (paragraphs, stale);
   }
 }
@@ -174,9 +190,15 @@ class OnlineNovel {
     required this.description,
     required this.chapterCount,
     this.coverUrl = '',
+    this.status = '',
+    this.genres = const [],
+    this.rating = 0,
   });
   final String slug, title, author, description, coverUrl;
   final int chapterCount;
+  final String status;
+  final List<String> genres;
+  final num rating;
   factory OnlineNovel.fromJson(dynamic value) {
     if (value is! Map || value['slug'] is! String || value['title'] is! String)
       throw const FormatException('Roman invalide.');
@@ -193,6 +215,17 @@ class OnlineNovel {
       author: field('author', max: 300),
       description: field('description', max: 10000),
       chapterCount: count is int && count >= 0 ? count : 0,
+      status: field('status', max: 30),
+      genres: value['genres'] is List
+          ? (value['genres'] as List)
+                .whereType<String>()
+                .take(30)
+                .map((s) => s.substring(0, s.length.clamp(0, 80)))
+                .toList()
+          : const [],
+      rating: value['rating'] is num && (value['rating'] as num).isFinite
+          ? value['rating'] as num
+          : 0,
       coverUrl:
           validCoverUrl(field('coverImageUrl', max: 2000))?.toString() ?? '',
     );
@@ -378,6 +411,18 @@ class OnlineDownloadCache {
     } finally {
       if (await stage.exists()) await stage.delete();
     }
+  }
+
+  Future<int> pendingCount(String slug) async {
+    final dir = _dir(slug);
+    if (!await dir.exists()) return 0;
+    var count = 0;
+    await for (final item in dir.list(followLinks: false)) {
+      final name = item.uri.pathSegments.where((s) => s.isNotEmpty).last;
+      if (item is File && RegExp(r'^\d+(?:\.\d+)?\.json$').hasMatch(name))
+        count++;
+    }
+    return count;
   }
 
   Future<void> clear(String slug) async {

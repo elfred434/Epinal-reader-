@@ -7,6 +7,7 @@ import 'book_export.dart';
 import 'position_transfer.dart';
 import 'position_transfer_dialogs.dart';
 import 'book_picker.dart';
+import 'novel_online_page.dart';
 import 'categories.dart';
 import 'storage.dart';
 import 'settings_page.dart';
@@ -289,7 +290,7 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
         builder: (context) => AlertDialog(
           title: const Text('Mise à jour disponible'),
           content: Text(
-            'La version ${update.version.substring(1)} est disponible. Elle conserve votre bibliothèque et remplace la version installée après votre confirmation Android.',
+            'La version ${update.version} est disponible. Elle conserve votre bibliothèque et remplace la version installée après votre confirmation Android.',
           ),
           actions: [
             TextButton(
@@ -799,7 +800,9 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
           children: [
             const Expanded(
               child: Text(
-                'ÉPINAL  /  LECTEUR EPUB',
+                bool.fromEnvironment('EPINAL_PREVIEW')
+                    ? 'ÉPINAL TEST  /  LECTEUR EPUB'
+                    : 'ÉPINAL  /  LECTEUR EPUB',
                 style: TextStyle(
                   color: Color(0xffb2c8ad),
                   fontSize: 11,
@@ -830,14 +833,39 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
           style: TextStyle(color: Color(0xffd6e2d3), height: 1.3),
         ),
         const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: busy ? null : importBook,
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xffe0eadb),
-            foregroundColor: const Color(0xff1d2b22),
-          ),
-          icon: const Icon(Icons.add),
-          label: const Text('Importer'),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              onPressed: busy ? null : importBook,
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xffe0eadb),
+                foregroundColor: const Color(0xff1d2b22),
+              ),
+              icon: const Icon(Icons.add),
+              label: const Text('Importer'),
+            ),
+            OutlinedButton.icon(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => NovelOnlinePage(library: library),
+                        ),
+                      );
+                      if (mounted) setState(() {});
+                    },
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Color(0xffb2c8ad)),
+              ),
+              icon: const Icon(Icons.public),
+              label: const Text('Romans en ligne'),
+            ),
+          ],
         ),
       ],
     ),

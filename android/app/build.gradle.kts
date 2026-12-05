@@ -16,6 +16,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLabel"] = if (System.getenv("EPINAL_PREVIEW") == "1") "Épinal Romans Test" else "Épinal"
     }
     signingConfigs {
         create("release") {
@@ -29,7 +30,20 @@ android {
             }
         }
     }
-    buildTypes { release { signingConfig = signingConfigs.getByName("release") } }
+    buildTypes {
+        debug {
+            // Opt-in, isolated preview; never changes the released application id.
+            if (System.getenv("EPINAL_PREVIEW") == "1") applicationIdSuffix = ".romanstest"
+        }
+        release {
+            if (System.getenv("EPINAL_PREVIEW") == "1") {
+                applicationIdSuffix = ".romanstest"
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
 }
 flutter { source = "../.." }
 dependencies { implementation("androidx.core:core:1.15.0") }

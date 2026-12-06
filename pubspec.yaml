@@ -21,6 +21,8 @@ dependencies:
   http: ^1.4.0
   html: ^0.15.6
   package_info_plus: ^8.3.0
+  flutter_foreground_task: ^11.0.3
+  flutter_local_notifications: ^20.0.0
 
 dev_dependencies:
   flutter_test:

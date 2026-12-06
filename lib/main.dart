@@ -8,6 +8,8 @@ import 'position_transfer.dart';
 import 'position_transfer_dialogs.dart';
 import 'book_picker.dart';
 import 'novel_online_page.dart';
+import 'operation_page.dart';
+import 'background_download.dart';
 import 'categories.dart';
 import 'storage.dart';
 import 'settings_page.dart';
@@ -15,6 +17,7 @@ import 'update.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isAndroid) initNovelBackground();
   final library = Library();
   await library.init();
   runApp(Epinal(library: library));
@@ -886,6 +889,26 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
                 ),
                 icon: const Icon(Icons.collections_bookmark_outlined),
                 label: const Text('Romans importés'),
+              ),
+            if (Platform.isAndroid)
+              OutlinedButton.icon(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => OperationsPage(library: library),
+                          ),
+                        );
+                        if (mounted) setState(() {});
+                      },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Color(0xffb2c8ad)),
+                ),
+                icon: const Icon(Icons.downloading),
+                label: const Text('Opérations'),
               ),
             OutlinedButton.icon(
               onPressed: busy

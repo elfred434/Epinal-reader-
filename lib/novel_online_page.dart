@@ -12,6 +12,7 @@ import 'book_update_review.dart';
 import 'book_export.dart';
 import 'novel_text_export.dart';
 import 'novel_online.dart';
+import 'operation_page.dart';
 import 'novel_progress.dart';
 import 'storage.dart';
 
@@ -744,6 +745,32 @@ class _NovelDetailPageState extends State<NovelDetailPage> {
       ),
     );
     if (choice == null || !mounted) return;
+    if (Platform.isAndroid) {
+      setState(() {
+        downloading = true;
+        error = null;
+      });
+      try {
+        await startNovelBackground(
+          widget.library,
+          widget.novel,
+          restart: choice == 'restart',
+          existing: book,
+        );
+        if (!mounted) return;
+        await Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => OperationsPage(library: widget.library),
+          ),
+        );
+      } catch (e) {
+        if (mounted) setState(() => error = _error(e));
+      } finally {
+        if (mounted) setState(() => downloading = false);
+      }
+      return;
+    }
     setState(() {
       downloading = true;
       cancel = false;

@@ -7,6 +7,7 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -46,4 +47,7 @@ android {
     }
 }
 flutter { source = "../.." }
-dependencies { implementation("androidx.core:core:1.15.0") }
+dependencies {
+    implementation("androidx.core:core:1.15.0")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+}

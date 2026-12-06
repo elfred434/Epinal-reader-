@@ -73,6 +73,16 @@ void main() {
       }
       await tester.pump();
       expect(find.text('Ajouter à ma bibliothèque'), findsOneWidget);
+      await tester.tap(find.text('Ajouter à ma bibliothèque'));
+      await tester.pumpAndSettle();
+      expect(library.books, hasLength(1));
+      expect(library.books.single.onlinePending, isTrue);
+      expect(library.file(library.books.single).existsSync(), isFalse);
+      expect(
+        find.text('Dans votre bibliothèque · chapitres non téléchargés'),
+        findsOneWidget,
+      );
+      expect(find.text('Télécharger les chapitres'), findsOneWidget);
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Première page'), findsOneWidget);

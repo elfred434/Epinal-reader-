@@ -89,4 +89,39 @@ void main() {
       expect(library.books, hasLength(1));
     },
   );
+  testWidgets('un roman ajouté sans téléchargement est clairement identifié', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final library = Library()..prefs = await SharedPreferences.getInstance();
+    final pending = Book(
+      id: 'online-pending',
+      title: 'Roman en attente',
+      author: 'Auteur',
+      onlineSlug: 'roman',
+      onlinePending: true,
+    );
+    library.books = [pending];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Shelf(
+          library: library,
+          appearance: 'light',
+          onAppearance: (_) {},
+          novelOnly: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Roman en attente'), findsOneWidget);
+    expect(find.text('CHAPITRES NON TÉLÉCHARGÉS'), findsOneWidget);
+    await tester.tap(find.byTooltip('Options du livre'));
+    await tester.pumpAndSettle();
+    expect(find.text('Télécharger les chapitres'), findsOneWidget);
+    expect(find.text('Exporter le livre EPUB'), findsNothing);
+  });
 }

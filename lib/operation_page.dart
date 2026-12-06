@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'background_download.dart';
 import 'book_update_review.dart';
@@ -51,7 +52,7 @@ Future<void> startNovelBackground(
     await store.write(
       novelToJob(
         novel,
-        refresh: existing != null,
+        refresh: existing != null && !existing.onlinePending,
         restart: restart,
         bookId: existing?.id,
       ),
@@ -183,43 +184,73 @@ class _OperationsPageState extends State<OperationsPage>
           'Fichier préparé introuvable. Reprenez le téléchargement.',
         );
       final oldId = job!['bookId'] as String?;
-      if (oldId == null) {
-        final linkedId = widget.library.prefs.getString(
-          'novelreader.book.${novel.slug}',
+      final associated = oldId == null
+          ? widget.library.onlineBook(novel.slug)
+          : widget.library.books.where((b) => b.id == oldId).firstOrNull;
+      if (oldId != null && associated == null) {
+        throw const FormatException(
+          'Le livre d’origine a été retiré ; aucune modification effectuée.',
         );
-        if (linkedId != null &&
-            widget.library.books.any((b) => b.id == linkedId)) {
-          throw const FormatException(
-            'Ce roman est déjà associé à un livre. Résultat conservé, aucune modification effectuée.',
-          );
-        }
-        final book = await widget.library.importFile(store.resultFile);
-        await widget.library.prefs.setString(
-          'novelreader.book.${novel.slug}',
-          book.id,
+      }
+      if (associated?.onlinePending == true) {
+        await widget.library.completePendingNovel(
+          associated!,
+          novel.slug,
+          store.resultFile,
         );
-        if (!book.hasCover && novel.coverUrl.isNotEmpty) {
-          File? temp;
+        if (!associated.hasCover && novel.coverUrl.isNotEmpty) {
+          File? cover;
           try {
             final bytes = await api.cover(novel.coverUrl);
-            if (bytes != null) {
-              temp = File('${store.root.path}/cover.tmp');
-              await temp.writeAsBytes(bytes, flush: true);
-              await widget.library.setCustomCover(book, temp);
+            if (bytes != null && !associated.hasCover) {
+              cover = File('${store.root.path}/cover.tmp');
+              await cover.writeAsBytes(bytes, flush: true);
+              if (!associated.hasCover)
+                await widget.library.setCustomCover(associated, cover);
             }
           } catch (_) {
           } finally {
-            if (temp != null && await temp.exists()) await temp.delete();
+            if (cover != null && await cover.exists()) await cover.delete();
+          }
+        }
+      } else if (oldId == null) {
+        if (associated != null) {
+          // The app may have stopped after materializing a metadata-only entry
+          // but before clearing this ready operation. Accept only identical bytes.
+          final current = widget.library.file(associated);
+          if (associated.onlineSlug != novel.slug ||
+              !await current.exists() ||
+              await current.length() != await store.resultFile.length() ||
+              sha256.convert(await current.readAsBytes()) !=
+                  sha256.convert(await store.resultFile.readAsBytes())) {
+            throw const FormatException(
+              'Ce roman est déjà associé à un livre. Résultat conservé, aucune modification effectuée.',
+            );
+          }
+        } else {
+          final book = await widget.library.importFile(store.resultFile);
+          await widget.library.prefs.setString(
+            'novelreader.book.${novel.slug}',
+            book.id,
+          );
+          if (!book.hasCover && novel.coverUrl.isNotEmpty) {
+            File? temp;
+            try {
+              final bytes = await api.cover(novel.coverUrl);
+              if (bytes != null && !book.hasCover) {
+                temp = File('${store.root.path}/cover.tmp');
+                await temp.writeAsBytes(bytes, flush: true);
+                if (!book.hasCover)
+                  await widget.library.setCustomCover(book, temp);
+              }
+            } catch (_) {
+            } finally {
+              if (temp != null && await temp.exists()) await temp.delete();
+            }
           }
         }
       } else {
-        final book = widget.library.books
-            .where((b) => b.id == oldId)
-            .firstOrNull;
-        if (book == null)
-          throw const FormatException(
-            'Le livre d’origine a été retiré ; aucune modification effectuée.',
-          );
+        final book = associated!;
         final comparison = await widget.library.compareUpdate(
           book,
           store.resultFile,

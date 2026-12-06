@@ -434,10 +434,16 @@ class OnlineDownloadCache {
 /// Collects a complete, consistent chapter list without modifying the library.
 /// The staging cache permits a stopped pass to resume for the exact same list.
 class OnlineNovelDownloader {
-  OnlineNovelDownloader(this.api, this.cache, {this.pause = Duration.zero});
+  OnlineNovelDownloader(
+    this.api,
+    this.cache, {
+    this.pause = Duration.zero,
+    this.maxParallel = 1,
+  }) : assert(maxParallel >= 1 && maxParallel <= 16);
   final NovelApi api;
   final OnlineDownloadCache cache;
   final Duration pause;
+  final int maxParallel;
 
   Future<(List<OnlineChapter>, Map<num, List<String>>)> collect(
     String slug, {
@@ -452,41 +458,68 @@ class OnlineNovelDownloader {
     await cache.prepare(slug, items, refresh: refresh);
     final content = <num, List<String>>{};
     var bytes = 0;
-    for (final chapter in items) {
-      if (cancelled())
-        throw const FormatException(
-          'Téléchargement interrompu ; la reprise reste disponible.',
-        );
-      var paragraphs = await cache.read(slug, chapter.number);
-      if (paragraphs == null) {
-        (paragraphs, _) = await api.content(
-          slug,
-          chapter.number,
-          requireFresh: true,
-        );
-        await cache.save(slug, chapter.number, paragraphs);
-        final end = DateTime.now().add(pause);
-        while (DateTime.now().isBefore(end) && !cancelled()) {
-          final remaining = end.difference(DateTime.now());
-          await Future<void>.delayed(
-            remaining < const Duration(milliseconds: 150)
-                ? remaining
-                : const Duration(milliseconds: 150),
-          );
+    var next = 0, requestTicket = 0;
+    final clock = Stopwatch()..start();
+    Object? failure;
+    StackTrace? failureTrace;
+    Future<void> worker() async {
+      while (next < items.length && !cancelled() && failure == null) {
+        final chapter = items[next++];
+        try {
+          var paragraphs = await cache.read(slug, chapter.number);
+          if (paragraphs == null) {
+            if (cancelled() || failure != null) return;
+            // Start up to maxParallel at once, then pace new requests globally
+            // to stay below the service's usual per-minute rate limit.
+            final ticket = requestTicket++;
+            final millis =
+                (ticket - maxParallel + 1).clamp(0, ticket + 1) *
+                pause.inMilliseconds;
+            while (clock.elapsedMilliseconds < millis &&
+                !cancelled() &&
+                failure == null) {
+              final remaining = millis - clock.elapsedMilliseconds;
+              await Future<void>.delayed(
+                Duration(milliseconds: remaining < 150 ? remaining : 150),
+              );
+            }
+            if (cancelled() || failure != null) return;
+            (paragraphs, _) = await api.content(
+              slug,
+              chapter.number,
+              requireFresh: true,
+            );
+            // Keep valid in-flight responses even if another worker failed.
+            await cache.save(slug, chapter.number, paragraphs);
+          }
+          bytes += paragraphs.fold<int>(0, (n, p) => n + utf8.encode(p).length);
+          if (bytes > 60 * 1024 * 1024) {
+            throw const FormatException(
+              'Roman trop volumineux pour la création EPUB.',
+            );
+          }
+          content[chapter.number] = paragraphs;
+          onProgress?.call(content.length, items.length);
+        } catch (e, trace) {
+          failure ??= e;
+          failureTrace ??= trace;
+          return;
         }
       }
-      bytes += paragraphs.fold<int>(0, (n, p) => n + utf8.encode(p).length);
-      if (bytes > 60 * 1024 * 1024)
-        throw const FormatException(
-          'Roman trop volumineux pour la création EPUB.',
-        );
-      content[chapter.number] = paragraphs;
-      onProgress?.call(content.length, items.length);
     }
-    if (cancelled())
+
+    await Future.wait(
+      List.generate(
+        maxParallel < items.length ? maxParallel : items.length,
+        (_) => worker(),
+      ),
+    );
+    if (failure != null) Error.throwWithStackTrace(failure!, failureTrace!);
+    if (cancelled()) {
       throw const FormatException(
         'Téléchargement interrompu ; la reprise reste disponible.',
       );
+    }
     final (latest, _) = await api.chapters(slug, requireFresh: true);
     if (items.length != latest.length ||
         List.generate(

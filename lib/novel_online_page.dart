@@ -559,6 +559,42 @@ class NovelHistoryPage extends StatelessWidget {
   }
 }
 
+/// Owns its API when opening a metadata-only book from the shelf.
+class PendingNovelPage extends StatefulWidget {
+  const PendingNovelPage({
+    super.key,
+    required this.library,
+    required this.book,
+  });
+  final Library library;
+  final Book book;
+  @override
+  State<PendingNovelPage> createState() => _PendingNovelPageState();
+}
+
+class _PendingNovelPageState extends State<PendingNovelPage> {
+  final api = NovelApi();
+  @override
+  void dispose() {
+    api.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => NovelDetailPage(
+    library: widget.library,
+    api: api,
+    novel: OnlineNovel(
+      slug: widget.book.onlineSlug!,
+      title: widget.book.title,
+      author: widget.book.author,
+      description: widget.book.onlineDescription,
+      coverUrl: widget.book.onlineCoverUrl,
+      chapterCount: widget.book.onlineChapterCount,
+    ),
+  );
+}
+
 class NovelDetailPage extends StatefulWidget {
   const NovelDetailPage({
     super.key,
@@ -580,9 +616,29 @@ class _NovelDetailPageState extends State<NovelDetailPage> {
   int done = 0, total = 0, chapterPage = 0;
   NovelProgress get progress => NovelProgress(widget.library.prefs);
   String get key => 'novelreader.book.${widget.novel.slug}';
-  Book? get linked {
-    final id = widget.library.prefs.getString(key);
-    return widget.library.books.where((b) => b.id == id).firstOrNull;
+  Book? get linked => widget.library.onlineBook(widget.novel.slug);
+
+  Future<void> addToLibrary() async {
+    if (downloading || linked != null) return;
+    setState(() {
+      downloading = true;
+      error = null;
+    });
+    try {
+      await widget.library.addOnlineNovel(widget.novel);
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Roman ajouté. Ses chapitres ne sont pas encore téléchargés.',
+            ),
+          ),
+        );
+    } catch (e) {
+      if (mounted) setState(() => error = _error(e));
+    } finally {
+      if (mounted) setState(() => downloading = false);
+    }
   }
 
   @override
@@ -718,12 +774,14 @@ class _NovelDetailPageState extends State<NovelDetailPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(
-          book == null ? 'Ajouter à la bibliothèque' : 'Vérifier la suite',
+          book == null || book.onlinePending
+              ? 'Télécharger les chapitres'
+              : 'Vérifier la suite',
         ),
         content: Text(
           pending > 0
               ? '$pending chapitre(s) déjà téléchargé(s). Vous pouvez reprendre ou tout retélécharger. Le livre actuel ne sera pas modifié sans confirmation.'
-              : book == null
+              : book == null || book.onlinePending
               ? 'Télécharger les chapitres disponibles pour créer une copie EPUB dans Épinal ? La connexion Internet et l’espace de stockage seront utilisés.'
               : 'Télécharger les chapitres pour rechercher les ajouts et corrections ? Votre livre actuel restera intact jusqu’à votre confirmation.',
         ),
@@ -785,10 +843,11 @@ class _NovelDetailPageState extends State<NovelDetailPage> {
         widget.api,
         cache,
         pause: const Duration(milliseconds: 750),
+        maxParallel: 12,
       );
       final (items, content) = await downloader.collect(
         widget.novel.slug,
-        refresh: book != null,
+        refresh: book != null && !book.onlinePending,
         cancelled: () => cancel || !mounted,
         onProgress: (doneNow, totalNow) {
           if (mounted)
@@ -833,6 +892,19 @@ class _NovelDetailPageState extends State<NovelDetailPage> {
         if (mounted)
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Roman ajouté à votre bibliothèque.')),
+          );
+      } else if (book.onlinePending) {
+        await widget.library.completePendingNovel(
+          book,
+          widget.novel.slug,
+          temp,
+        );
+        await cache.clear(widget.novel.slug);
+        if (mounted)
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Chapitres ajoutés à votre bibliothèque.'),
+            ),
           );
       } else {
         final comparison = await widget.library.compareUpdate(book, temp);
@@ -1001,16 +1073,26 @@ class _NovelDetailPageState extends State<NovelDetailPage> {
                           label: const Text('Continuer la lecture'),
                         ),
                       const SizedBox(height: 12),
-                      FilledButton.icon(
+                      if (linked == null)
+                        FilledButton.icon(
+                          onPressed: downloading ? null : addToLibrary,
+                          icon: const Icon(Icons.library_add_outlined),
+                          label: const Text('Ajouter à ma bibliothèque'),
+                        ),
+                      if (linked?.onlinePending == true)
+                        const Text(
+                          'Dans votre bibliothèque · chapitres non téléchargés',
+                        ),
+                      OutlinedButton.icon(
                         onPressed: downloading ? null : download,
                         icon: const Icon(Icons.download_outlined),
                         label: Text(
-                          linked == null
-                              ? 'Ajouter à ma bibliothèque'
-                              : 'Vérifier la suite',
+                          linked != null && !linked!.onlinePending
+                              ? 'Vérifier la suite'
+                              : 'Télécharger les chapitres',
                         ),
                       ),
-                      if (linked != null)
+                      if (linked != null && !linked!.onlinePending)
                         OutlinedButton.icon(
                           onPressed: downloading ? null : exportText,
                           icon: const Icon(Icons.text_snippet_outlined),

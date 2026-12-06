@@ -8,6 +8,7 @@ import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'book_update.dart';
+import 'novel_online.dart';
 
 /// Decode off the UI thread and reject images whose encoded or decoded size
 /// would put excessive pressure on a mobile device.
@@ -58,6 +59,10 @@ class Book {
   String? cfi;
   double progress;
   List<String> categories;
+  final String? onlineSlug;
+  final String onlineDescription, onlineCoverUrl;
+  final int onlineChapterCount;
+  bool onlinePending;
   Book({
     required this.id,
     required this.title,
@@ -66,6 +71,11 @@ class Book {
     this.cfi,
     this.progress = 0,
     List<String>? categories,
+    this.onlineSlug,
+    this.onlineDescription = '',
+    this.onlineCoverUrl = '',
+    this.onlineChapterCount = 0,
+    this.onlinePending = false,
   }) : categories = categories ?? [];
   factory Book.fromJson(Map<String, dynamic> m) => Book(
     id: m['id'] as String,
@@ -75,6 +85,11 @@ class Book {
     cfi: m['cfi'] as String?,
     progress: (m['progress'] as num?)?.toDouble() ?? 0,
     categories: (m['categories'] as List?)?.whereType<String>().toList() ?? [],
+    onlineSlug: m['onlineSlug'] as String?,
+    onlineDescription: m['onlineDescription'] as String? ?? '',
+    onlineCoverUrl: m['onlineCoverUrl'] as String? ?? '',
+    onlineChapterCount: (m['onlineChapterCount'] as int?) ?? 0,
+    onlinePending: m['onlinePending'] as bool? ?? false,
   );
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -84,6 +99,11 @@ class Book {
     'cfi': cfi,
     'progress': progress,
     'categories': categories,
+    if (onlineSlug != null) 'onlineSlug': onlineSlug,
+    if (onlineSlug != null) 'onlineDescription': onlineDescription,
+    if (onlineSlug != null) 'onlineCoverUrl': onlineCoverUrl,
+    if (onlineSlug != null) 'onlineChapterCount': onlineChapterCount,
+    if (onlinePending) 'onlinePending': true,
   };
 }
 
@@ -125,7 +145,9 @@ class Library {
         /* Ignore unrelated or corrupt preferences. */
       }
     }
-    return books.where((book) => ids.contains(book.id)).toList();
+    return books
+        .where((book) => ids.contains(book.id) || book.onlineSlug != null)
+        .toList();
   }
 
   File file(Book b) => File('${dir.path}/${b.id}.epub');
@@ -215,6 +237,94 @@ class Library {
       if (complete) await prefs.setBool('legacy.migrated', true);
     } catch (_) {
       /* Retry migration on the next launch. */
+    }
+  }
+
+  Book? onlineBook(String slug) {
+    final id = prefs.getString('novelreader.book.$slug');
+    return books.where((b) => b.id == id || b.onlineSlug == slug).firstOrNull;
+  }
+
+  /// Register only metadata: no chapter or placeholder EPUB is created.
+  Future<Book> addOnlineNovel(OnlineNovel novel) async {
+    NovelApi.validSlug(novel.slug);
+    final existing = onlineBook(novel.slug);
+    if (existing != null) return existing;
+    final id = 'online-${sha256.convert(utf8.encode(novel.slug))}';
+    if (books.any((b) => b.id == id)) {
+      throw const FormatException('Un livre utilise déjà cet identifiant.');
+    }
+    final book = Book(
+      id: id,
+      title: novel.title,
+      author: novel.author,
+      onlineSlug: novel.slug,
+      onlineDescription: novel.description,
+      onlineCoverUrl: novel.coverUrl,
+      onlineChapterCount: novel.chapterCount,
+      onlinePending: true,
+    );
+    books.insert(0, book);
+    try {
+      await save();
+    } catch (_) {
+      books.remove(book);
+      rethrow;
+    }
+    await prefs.setString('novelreader.book.${novel.slug}', id);
+    return book;
+  }
+
+  /// Materialize a metadata-only entry without overwriting an existing book.
+  /// A matching file after a crash is safe to finish registering on retry.
+  Future<void> completePendingNovel(Book book, String slug, File source) async {
+    if (!books.contains(book) ||
+        !book.onlinePending ||
+        book.onlineSlug != slug) {
+      throw const FormatException(
+        'Le roman en attente a changé. Aucun livre modifié.',
+      );
+    }
+    final length = await source.length();
+    if (length <= 0 || length > 50 * 1024 * 1024) {
+      throw const FormatException('EPUB préparé invalide ou trop volumineux.');
+    }
+    final bytes = await source.readAsBytes();
+    await EpubReader.openBook(bytes);
+    final dest = file(book);
+    if (await dest.exists()) {
+      if (await dest.length() != bytes.length ||
+          sha256.convert(await dest.readAsBytes()) != sha256.convert(bytes)) {
+        throw const FormatException(
+          'Un fichier existe déjà pour ce roman. Aucune modification effectuée.',
+        );
+      }
+    } else {
+      final stage = File('${dest.path}.pending-tmp');
+      try {
+        await stage.writeAsBytes(bytes, flush: true);
+        if (!books.contains(book) ||
+            !book.onlinePending ||
+            book.onlineSlug != slug) {
+          throw const FormatException(
+            'Le roman en attente a changé. Aucun livre modifié.',
+          );
+        }
+        if (await dest.exists())
+          throw const FormatException(
+            'Le livre a changé pendant la finalisation.',
+          );
+        await stage.rename(dest.path);
+      } finally {
+        if (await stage.exists()) await stage.delete();
+      }
+    }
+    book.onlinePending = false;
+    try {
+      await save();
+    } catch (_) {
+      book.onlinePending = true;
+      rethrow;
     }
   }
 

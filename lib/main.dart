@@ -145,7 +145,9 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
 
   Future<Book?> chooseBookForUpdate() => showDialog<Book>(
     context: context,
-    builder: (_) => BookPickerDialog(books: library.books),
+    builder: (_) => BookPickerDialog(
+      books: library.books.where((book) => !book.onlinePending).toList(),
+    ),
   );
 
   Future<void> importBook() async {
@@ -545,6 +547,16 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
 
   Future<void> openBook(Book book) async {
     if (busy) return;
+    if (book.onlinePending && book.onlineSlug != null) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => PendingNovelPage(library: library, book: book),
+        ),
+      );
+      if (mounted) setState(() {});
+      return;
+    }
     await library.prefs.setString('library.lastOpened', book.id);
     if (!mounted) return;
     await Navigator.push(
@@ -586,6 +598,8 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
     enabled: !busy,
     onSelected: (value) {
       switch (value) {
+        case 'openOnline':
+          openBook(book);
         case 'updateBook':
           importBookUpdate(book);
         case 'exportBook':
@@ -604,30 +618,41 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
           remove(book);
       }
     },
-    itemBuilder: (_) => const [
-      PopupMenuItem(value: 'updateBook', child: Text('Ajouter la suite')),
-      PopupMenuItem(value: 'exportBook', child: Text('Exporter le livre EPUB')),
-      PopupMenuItem(
-        value: 'transferPosition',
-        child: Text('Transférer la position'),
-      ),
-      PopupMenuItem(
-        value: 'restoreEdition',
-        child: Text('Rétablir la version précédente'),
-      ),
-      PopupMenuItem(
+    itemBuilder: (_) => [
+      if (book.onlinePending)
+        const PopupMenuItem(
+          value: 'openOnline',
+          child: Text('Télécharger les chapitres'),
+        ),
+      if (!book.onlinePending) ...const [
+        PopupMenuItem(value: 'updateBook', child: Text('Ajouter la suite')),
+        PopupMenuItem(
+          value: 'exportBook',
+          child: Text('Exporter le livre EPUB'),
+        ),
+        PopupMenuItem(
+          value: 'transferPosition',
+          child: Text('Transférer la position'),
+        ),
+        PopupMenuItem(
+          value: 'restoreEdition',
+          child: Text('Rétablir la version précédente'),
+        ),
+      ],
+      const PopupMenuItem(
         value: 'cover',
         child: Text('Choisir une image de couverture'),
       ),
-      PopupMenuItem(
-        value: 'restore',
-        child: Text('Restaurer la couverture EPUB'),
-      ),
-      PopupMenuItem(
+      if (!book.onlinePending)
+        const PopupMenuItem(
+          value: 'restore',
+          child: Text('Restaurer la couverture EPUB'),
+        ),
+      const PopupMenuItem(
         value: 'classify',
         child: Text('Classer dans des catégories'),
       ),
-      PopupMenuItem(value: 'remove', child: Text('Retirer le livre')),
+      const PopupMenuItem(value: 'remove', child: Text('Retirer le livre')),
     ],
   );
 
@@ -687,7 +712,9 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
                       const SizedBox(height: 5),
                     ],
                     Text(
-                      b.cfi == null
+                      b.onlinePending
+                          ? 'CHAPITRES NON TÉLÉCHARGÉS'
+                          : b.cfi == null
                           ? 'À LIRE'
                           : '${(b.progress * 100).round()} % LU',
                       style: TextStyle(
@@ -780,7 +807,9 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
                     const SizedBox(height: 4),
                   ],
                   Text(
-                    b.cfi == null
+                    b.onlinePending
+                        ? 'NON TÉLÉCHARGÉ'
+                        : b.cfi == null
                         ? 'À LIRE'
                         : '${(b.progress * 100).round()} % LU',
                     style: TextStyle(
@@ -846,7 +875,7 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
         const SizedBox(height: 4),
         Text(
           widget.novelOnly
-              ? 'Vos livres importés depuis Novel Readers.'
+              ? 'Vos romans ajoutés depuis Novel Readers.'
               : 'Tous vos livres, au même endroit.',
           style: const TextStyle(color: Color(0xffd6e2d3), height: 1.3),
         ),

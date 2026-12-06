@@ -77,6 +77,7 @@ Future<void> runNovelJob({
     api,
     cache,
     pause: const Duration(milliseconds: 750),
+    maxParallel: 12,
   );
   final (chapters, content) = await downloader.collect(
     novel.slug,

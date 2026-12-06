@@ -111,6 +111,23 @@ class Library {
     }
   }
 
+  /// The online import keeps its stable slug-to-book link in preferences.
+  /// Return existing library objects only; stale links never create a book.
+  List<Book> get novelReaderBooks {
+    final ids = <String>{};
+    for (final key in prefs.getKeys().where(
+      (k) => k.startsWith('novelreader.book.'),
+    )) {
+      try {
+        final id = prefs.getString(key);
+        if (id != null && id.isNotEmpty) ids.add(id);
+      } catch (_) {
+        /* Ignore unrelated or corrupt preferences. */
+      }
+    }
+    return books.where((book) => ids.contains(book.id)).toList();
+  }
+
   File file(Book b) => File('${dir.path}/${b.id}.epub');
   File cover(Book b) => File('${dir.path}/${b.id}.jpg');
   Future<void> save() async => prefs.setString(

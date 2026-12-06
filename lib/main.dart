@@ -84,11 +84,13 @@ class Shelf extends StatefulWidget {
   final Library library;
   final String appearance;
   final ValueChanged<String> onAppearance;
+  final bool novelOnly;
   const Shelf({
     super.key,
     required this.library,
     required this.appearance,
     required this.onAppearance,
+    this.novelOnly = false,
   });
   @override
   State<Shelf> createState() => _ShelfState();
@@ -102,14 +104,18 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
   late bool gridView;
   AppUpdate? available;
   Library get library => widget.library;
+  List<Book> get shelfBooks =>
+      widget.novelOnly ? library.novelReaderBooks : library.books;
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     gridView = library.prefs.getBool('library.grid') ?? false;
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => checkUpdate(quiet: true),
-    );
+    if (!widget.novelOnly) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => checkUpdate(quiet: true),
+      );
+    }
   }
 
   @override
@@ -798,6 +804,13 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
       children: [
         Row(
           children: [
+            if (widget.novelOnly)
+              IconButton(
+                tooltip: 'Retour à la bibliothèque',
+                color: Colors.white,
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.arrow_back),
+              ),
             const Expanded(
               child: Text(
                 bool.fromEnvironment('EPINAL_PREVIEW')
@@ -819,33 +832,61 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
             ),
           ],
         ),
-        const Text(
-          'Votre bibliothèque',
-          style: TextStyle(
+        Text(
+          widget.novelOnly ? 'Romans importés' : 'Votre bibliothèque',
+          style: const TextStyle(
             color: Colors.white,
             fontSize: 26,
             fontWeight: FontWeight.w700,
           ),
         ),
         const SizedBox(height: 4),
-        const Text(
-          'Tous vos livres, au même endroit.',
-          style: TextStyle(color: Color(0xffd6e2d3), height: 1.3),
+        Text(
+          widget.novelOnly
+              ? 'Vos livres importés depuis Novel Readers.'
+              : 'Tous vos livres, au même endroit.',
+          style: const TextStyle(color: Color(0xffd6e2d3), height: 1.3),
         ),
         const SizedBox(height: 16),
         Wrap(
           spacing: 10,
           runSpacing: 8,
           children: [
-            FilledButton.icon(
-              onPressed: busy ? null : importBook,
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xffe0eadb),
-                foregroundColor: const Color(0xff1d2b22),
+            if (!widget.novelOnly)
+              FilledButton.icon(
+                onPressed: busy ? null : importBook,
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xffe0eadb),
+                  foregroundColor: const Color(0xff1d2b22),
+                ),
+                icon: const Icon(Icons.add),
+                label: const Text('Importer'),
               ),
-              icon: const Icon(Icons.add),
-              label: const Text('Importer'),
-            ),
+            if (!widget.novelOnly)
+              OutlinedButton.icon(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => Shelf(
+                              library: library,
+                              appearance: widget.appearance,
+                              onAppearance: widget.onAppearance,
+                              novelOnly: true,
+                            ),
+                          ),
+                        );
+                        if (mounted) setState(() {});
+                      },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Color(0xffb2c8ad)),
+                ),
+                icon: const Icon(Icons.collections_bookmark_outlined),
+                label: const Text('Romans importés'),
+              ),
             OutlinedButton.icon(
               onPressed: busy
                   ? null
@@ -884,7 +925,7 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
       child: Column(
         children: [
           Icon(
-            library.books.isEmpty
+            shelfBooks.isEmpty
                 ? Icons.menu_book_outlined
                 : Icons.search_off_outlined,
             size: 40,
@@ -892,8 +933,10 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 14),
           Text(
-            library.books.isEmpty
-                ? 'Votre bibliothèque est vide'
+            shelfBooks.isEmpty
+                ? (widget.novelOnly
+                      ? 'Aucun roman importé'
+                      : 'Votre bibliothèque est vide')
                 : 'Aucun livre trouvé',
             textAlign: TextAlign.center,
             style: Theme.of(
@@ -902,13 +945,15 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 8),
           Text(
-            library.books.isEmpty
-                ? 'Touchez « Importer » pour choisir un fichier EPUB sur votre appareil.'
+            shelfBooks.isEmpty
+                ? (widget.novelOnly
+                      ? 'Ajoutez un roman depuis « Romans en ligne » pour le retrouver ici.'
+                      : 'Touchez « Importer » pour choisir un fichier EPUB sur votre appareil.')
                 : 'Essayez un autre titre ou retirez vos filtres.',
             textAlign: TextAlign.center,
             style: TextStyle(color: scheme.onSurfaceVariant, height: 1.4),
           ),
-          if (library.books.isNotEmpty &&
+          if (shelfBooks.isNotEmpty &&
               (query.isNotEmpty || selectedCategory != null))
             TextButton(
               onPressed: () {
@@ -928,7 +973,7 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final items = library.books
+    final items = shelfBooks
         .where(
           (b) =>
               selectedCategory == null ||
@@ -943,7 +988,7 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
         )
         .toList();
     final recentId = library.prefs.getString('library.lastOpened');
-    final recent = library.books.where((b) => b.id == recentId).firstOrNull;
+    final recent = shelfBooks.where((b) => b.id == recentId).firstOrNull;
     return Scaffold(
       backgroundColor: scheme.surface,
       body: SafeArea(
@@ -964,7 +1009,9 @@ class _ShelfState extends State<Shelf> with WidgetsBindingObserver {
             final width =
                 (constraints.maxWidth - 40 - (columns - 1) * 12) / columns;
             return CustomScrollView(
-              key: const PageStorageKey('shelf-scroll'),
+              key: PageStorageKey(
+                widget.novelOnly ? 'novel-shelf-scroll' : 'shelf-scroll',
+              ),
               slivers: [
                 SliverToBoxAdapter(child: _header(scheme)),
                 if (busy)

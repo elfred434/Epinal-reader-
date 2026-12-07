@@ -12,8 +12,9 @@ Ce projet Android est distinct de l’application Flutter stable. Il est **incom
 - Construction d’un EPUB en mémoire avec assainissement des chapitres ; aucune édition n’est appliquée à la bibliothèque. La compatibilité complète avec les EPUB créés par Flutter et le lecteur reste à valider.
 - Finalisation manuelle d’un nouveau livre téléchargé, avec reprise en cas d’interruption et vérification d’un doublon : non validée sur appareil.
 - Copie de sécurité expérimentale des fichiers Flutter et des préférences typées, avec vérification et sans écrasement ; diagnostic des EPUB manquants, en attente ou non pris en charge. Import expérimental de copies EPUB vers un stockage séparé avec journal des identités et reprise après interruption. Un écran expérimental est proposé seulement si des préférences Flutter sont présentes dans le stockage de cette application. L’import reste séparé ; un aperçu lit les copies et montre les notes en texte brut sans les ancrer. Les positions et annotations ne sont pas converties et la migration n’est pas complète. Aucun test sur appareil.
-- Second lecteur expérimental EPUB.js : essai de restauration de CFI et surlignages Flutter, ajout local de notes et signets, sans modifier la copie d’origine. Non testé sur appareil et non audité : ne pas le considérer comme une migration validée.
-- Tests JVM du code natif et tests du pont JavaScript ; workflow de compilation du prototype isolé.
+- Second lecteur expérimental EPUB.js : essai de restauration de CFI et surlignages Flutter, ajout local de notes et signets, sans modifier la copie d’origine. Un test sur émulateur Android 15 vérifie un EPUB synthétique, une position, un surlignage et le blocage d’un script embarqué ; pas de validation sur téléphone ni d’audit complet.
+- Conversion expérimentale d’un cache de chapitres Flutter après comparaison du manifeste et de la liste récupérée ; non raccordée à la reprise d’opérations.
+- Tests JVM du code natif, du pont JavaScript et sur émulateur ; workflows isolés sans publication.
 
 ## Non implémenté ou non validé
 

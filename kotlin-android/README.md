@@ -4,17 +4,17 @@ Ce projet Android est distinct de l’application Flutter stable. Il est **incom
 
 ## Implémenté à ce stade
 
-- Projet Android sans Flutter, interface de contrôle native Kotlin volontairement minimale et en lecture seule.
+- Projet Android sans Flutter, interface native Kotlin expérimentale : import EPUB privé, liste et recherche, lecteur WebView rudimentaire et consultation du catalogue en ligne.
 - Lecture prudente de l’index `library.v2` de l’application Flutter (identifiants, titre, catégories, position CFI et métadonnées de romans). Les champs inconnus restent conservés dans leur JSON ; aucun fichier de l’utilisateur n’est modifié.
 - Client Novel Readers HTTPS à origine fixe, validation des identifiants, limites de réponses, refus des données partielles et gestion des erreurs temporaires.
 - Moteur de collecte parallèle (12 chapitres maximum), limitation de cadence, nouvelles tentatives et cache atomique séparé du cache Flutter.
-- Service Android natif prototype avec notification, reprise et fichier de résultat privé ; il n’est pas encore raccordé à l’interface ni validé sur appareil.
+- Service Android natif prototype avec notification, reprise et fichier de résultat privé ; il n’est pas encore raccordé à l’interface ni validé sur appareil. Le catalogue ne lance aucun téléchargement.
 - Construction d’un EPUB en mémoire avec assainissement des chapitres ; aucune édition n’est appliquée à la bibliothèque. La compatibilité complète avec les EPUB créés par Flutter et le lecteur reste à valider.
 - Tests JVM du code natif ; workflow de compilation du prototype isolé.
 
 ## Non implémenté ou non validé
 
-- Lecteur EPUB natif, couverture, import/export, recherche et navigation, tous les modes, signets, notes et surlignages.
+- Lecteur EPUB complet, couverture, export, recherche dans le texte, navigation complète, tous les modes, signets, notes et surlignages. L’import et le lecteur rudimentaire ne prennent en charge qu’un sous-ensemble des EPUB ; section et position de défilement approximatives sont enregistrées séparément des CFI. Scripts désactivés et requêtes WebView filtrées, mais pas encore d’audit de sécurité complet ni de tests sur appareil.
 - Conversion ou restitution des positions et annotations EPUB.js/CFI ; elles restent **préservées brutes** et ne sont pas encore exploitables.
 - Écrans de catalogue complet, lecture en ligne, suivi de téléchargement, intégration et validation du service Android et de ses notifications, intégration de la génération EPUB, comparaison et confirmation des mises à jour, paramètres et mises à jour de l’application.
 - Migration réelle des données Flutter, tests de mise à jour sur appareil, signature stable et publication. Ne jamais écrire ni effacer les données originales avant validation complète.

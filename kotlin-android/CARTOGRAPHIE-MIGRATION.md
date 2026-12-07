@@ -1,6 +1,6 @@
 # Cartographie de migration Android Flutter → Kotlin
 
-État au commit `525134b` (à réévaluer à chaque changement). Cette carte distingue code présent, démonstration partielle et parité vérifiée. Une copie conservée n’est pas une fonctionnalité migrée. La cible est l’application **test**, jamais la stable.
+État au commit `1d5fa40` (à réévaluer à chaque changement). Cette carte distingue code présent, démonstration partielle et parité vérifiée. Une copie conservée n’est pas une fonctionnalité migrée. La cible est l’application **test**, jamais la stable.
 
 ## Périmètre et architecture
 
@@ -64,4 +64,4 @@ Flutter Android utilise `FlutterSharedPreferences` avec préfixe natif `flutter.
 
 ## Derniers essais connus
 
-Au commit `525134b`, tests JVM et compilation : run 47806741266 ; tests Android sur émulateur : run 47806741121. Ils couvrent notamment une copie et reprise synthétiques d’un nouveau téléchargement ainsi qu’une position et un surlignage CFI sur EPUB synthétique. Ils ne prouvent ni parité complète, ni mise à jour réelle de l’APK test, ni absence de régression sur les données de l’utilisateur.
+Au commit `1d5fa40`, tests JVM/compilation : run 47919339629 ; tests Android sur émulateur : run 47919339675 ; candidat signé et mise à jour Flutter v6 → Kotlin v8 sur émulateur : run 47920298334. La transition vérifie la conservation des fichiers et des préférences ainsi que copie/import sur fixture synthétique. Elle ne valide pas la totalité des données ni le parcours réel de l’updater. Ces essais ne prouvent ni parité complète, ni absence de régression sur les données de l’utilisateur.

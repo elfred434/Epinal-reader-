@@ -102,4 +102,13 @@ class NativeLibraryTest {
             assertEquals(2,NativeLibrary(root).books().size)
         } finally {executor.shutdownNow();root.deleteRecursively()}
     }
+    @Test fun `expected hash mismatch never installs book`() {
+        val root=Files.createTempDirectory("epinal-native-expected").toFile()
+        try {
+            val lib=NativeLibrary(root)
+            assertFailsWith<java.io.IOException> { lib.import(sample().inputStream(),"0".repeat(64)) }
+            assertTrue(lib.books().isEmpty())
+            assertTrue(root.resolve("books").listFiles()!!.isEmpty())
+        } finally {root.deleteRecursively()}
+    }
 }

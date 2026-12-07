@@ -31,7 +31,8 @@ class NativeLibrary(private val root: File) {
         require(Regex("^[a-f0-9]{64}$").matches(book.id))
         return File(booksDir, "${book.id}.epub")
     }
-    fun import(source: InputStream): NativeBook = synchronized(lock) {
+    fun import(source: InputStream, expectedId: String? = null): NativeBook = synchronized(lock) {
+        if (expectedId != null && !Regex("^[a-f0-9]{64}$").matches(expectedId)) throw IOException("Empreinte attendue invalide.")
         if (!booksDir.exists() && !booksDir.mkdirs()) throw IOException("Dossier de bibliothèque inaccessible.")
         val temp = File(booksDir, ".import-${UUID.randomUUID()}.tmp")
         var finalFile: File? = null
@@ -53,6 +54,7 @@ class NativeLibrary(private val root: File) {
             if (size == 0L) throw EpubException("Fichier vide.")
             val meta = EpubArchive(temp).metadata()
             val id = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            if (expectedId != null && id != expectedId) throw IOException("La copie EPUB ne correspond plus à la sauvegarde ; aucun fichier importé.")
             val current = books()
             current.firstOrNull { it.id == id }?.let { existing ->
                 val stored = file(existing)

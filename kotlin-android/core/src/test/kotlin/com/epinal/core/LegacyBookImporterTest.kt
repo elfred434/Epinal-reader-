@@ -42,4 +42,17 @@ class LegacyBookImporterTest {
             assertEquals("important",target.resolve("keep").readText())
         } finally {root.deleteRecursively()}
     }
+    @Test fun `journal cannot be reused with a different snapshot`() {
+        val root=Files.createTempDirectory("epinal-legacy-import-mismatch").toFile()
+        try {
+            val source=root.resolve("app_flutter").apply { mkdirs() }
+            val one=LegacySnapshot.create(source,TypedPreferences.encode(mapOf("x" to "first")),root.resolve("backup1"))
+            val two=LegacySnapshot.create(source,TypedPreferences.encode(mapOf("x" to "second")),root.resolve("backup2"))
+            val target=root.resolve("import")
+            LegacyBookImporter.importCopies(one,target)
+            val before=target.resolve("migration.json").readText()
+            assertFails { LegacyBookImporter.importCopies(two,target) }
+            assertEquals(before,target.resolve("migration.json").readText())
+        } finally {root.deleteRecursively()}
+    }
 }

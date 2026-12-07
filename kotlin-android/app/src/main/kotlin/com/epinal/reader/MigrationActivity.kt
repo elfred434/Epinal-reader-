@@ -1,0 +1,82 @@
+package com.epinal.reader
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.os.Bundle
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.epinal.core.LegacyBookImporter
+import com.epinal.core.LegacyMigrationPlanner
+import com.epinal.core.LegacySnapshot
+import com.epinal.core.TypedPreferences
+import java.io.File
+import java.util.concurrent.Executors
+
+/** Manual development-only preparation; never replaces or deletes Flutter data. */
+class MigrationActivity : Activity() {
+    private val io=Executors.newSingleThreadExecutor()
+    private lateinit var status:TextView
+    private lateinit var backup:Button
+    private lateinit var inspect:Button
+    private lateinit var importButton:Button
+    private var busy=false
+    private val snapshotParent by lazy { File(filesDir,"legacy-snapshots") }
+    private val snapshot by lazy { File(snapshotParent,"flutter-snapshot-v1") }
+    private val target by lazy { File(filesDir,"legacy-import") }
+    private fun dp(n:Int)=(resources.displayMetrics.density*n).toInt()
+    private fun button(label:String, action:()->Unit)=Button(this).apply {text=label;isAllCaps=false;setOnClickListener {action()} }
+    override fun onCreate(savedInstanceState:Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(18),dp(18),dp(18)) }
+        root.addView(button("← Bibliothèque") { finish() })
+        root.addView(TextView(this).apply { text="Préparation Flutter → Kotlin";textSize=22f })
+        root.addView(TextView(this).apply { text="Outils expérimentaux : les livres importés sont dans un stockage séparé, pas encore dans la bibliothèque affichée. Les positions, annotations et opérations Flutter ne sont pas encore restaurées." })
+        status=TextView(this).apply { setPadding(0,dp(15),0,dp(15));text="Aucune opération lancée." };root.addView(status)
+        backup=button("Créer une copie de sécurité") { confirmSnapshot() };root.addView(backup)
+        inspect=button("Vérifier la copie") { inspectSnapshot() };root.addView(inspect)
+        importButton=button("Importer des copies EPUB") { confirmImport() };root.addView(importButton)
+        setContentView(android.widget.ScrollView(this).apply { addView(root) })
+    }
+    private fun enable(value:Boolean) { backup.isEnabled=value;inspect.isEnabled=value;importButton.isEnabled=value }
+    private fun execute(label:String, action:()->String) {
+        if (busy) return
+        busy=true;enable(false);status.text=label
+        io.execute {
+            val message=try { action() } catch(e:Exception) { "Opération interrompue : ${e.message ?: "erreur"}. Données originales conservées." }
+            runOnUiThread { busy=false; if (!isFinishing && !isDestroyed) { status.text=message;enable(true) } }
+        }
+    }
+    private fun confirmSnapshot() {
+        AlertDialog.Builder(this).setTitle("Copier les données Flutter ?")
+            .setMessage("La copie peut demander beaucoup d’espace. Fermez les téléchargements avant de commencer et gardez l’application ouverte. Aucun fichier original n’est effacé. Une copie existante ne sera pas écrasée.")
+            .setNegativeButton("Annuler",null).setPositiveButton("Créer") { _, _ ->
+                execute("Création et vérification de la copie…") {
+                    val prefs=getSharedPreferences("FlutterSharedPreferences",MODE_PRIVATE)
+                    if (!prefs.contains("flutter.library.v2")) throw IllegalStateException("Aucune bibliothèque Flutter dans le stockage de cette application")
+                    val source=File(applicationInfo.dataDir,"app_flutter")
+                    if (!source.isDirectory) throw IllegalStateException("Dossier Flutter introuvable")
+                    val data=TypedPreferences.encode(prefs.all)
+                    val result=LegacySnapshot.create(source,data,snapshotParent)
+                    "Copie vérifiée créée : ${result.name}. Elle ne remplace pas une sauvegarde externe."
+                }
+            }.show()
+    }
+    private fun inspectSnapshot() = execute("Vérification et diagnostic de la copie…") {
+        val plan=LegacyMigrationPlanner.inspect(snapshot)
+        val counts=plan.books.groupingBy { it.status }.eachCount()
+        "Copie vérifiée : ${plan.books.size} livre(s). " + counts.entries.joinToString(", ") { "${it.key.name} : ${it.value}" } +
+            ". Les positions et annotations restent dans la copie ; elles ne sont pas encore restaurées."
+    }
+    private fun confirmImport() {
+        AlertDialog.Builder(this).setTitle("Importer les copies EPUB ?")
+            .setMessage("L’import expérimental utilise la copie existante, jamais les fichiers originaux. Les livres vont dans un stockage séparé. Les annotations et positions ne sont pas restaurées. Gardez l’application ouverte.")
+            .setNegativeButton("Annuler",null).setPositiveButton("Importer") { _, _ ->
+                execute("Import de copies vérifiées…") {
+                    val result=LegacyBookImporter.importCopies(snapshot,target)
+                    "Copies importées : ${result.imported} ; en attente : ${result.pending} ; problèmes : ${result.problems}. Import séparé, non activé dans la bibliothèque."
+                }
+            }.show()
+    }
+    override fun onDestroy() { io.shutdown();super.onDestroy() }
+}

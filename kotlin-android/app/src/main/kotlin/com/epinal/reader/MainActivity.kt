@@ -40,7 +40,10 @@ class MainActivity : Activity() {
         val head = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(20),dp(24),dp(20),dp(18)); setBackgroundColor(0xff1d2b22.toInt()) }
         head.addView(text("ÉPINAL · PROTOTYPE KOTLIN",12f,0xffb2c8ad.toInt()))
         head.addView(text("Votre bibliothèque",26f,Color.WHITE))
-        head.addView(text("Version incomplète, stockage séparé de l’application stable.",13f,0xffd6e2d3.toInt()))
+        head.addView(text("Version expérimentale et incomplète. L’application stable est indépendante.",13f,0xffd6e2d3.toInt()))
+        if (packageName == "com.epinal.reader.romanstest") {
+            head.addView(text("Mise à jour test : les données Flutter restent en place mais ne sont pas encore toutes utilisables. Ne désinstallez pas l’application.",13f,0xffd6e2d3.toInt()))
+        }
         root.addView(head)
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; setPadding(dp(12),dp(6),dp(12),0) }
         actions.addView(button("Importer EPUB") { pickBook() },LinearLayout.LayoutParams(0,dp(50),1f))

@@ -1,16 +1,23 @@
 plugins { id("com.android.application"); kotlin("android") }
+// Explicit opt-in only. The default remains the isolated debug prototype.
+val upgradeOption = providers.gradleProperty("epinalTestUpgrade").orNull
+val upgradeBuild = upgradeOption?.toIntOrNull()
+if (upgradeOption != null && (upgradeBuild == null || upgradeBuild < 7 || upgradeBuild > 2100000000)) {
+    throw GradleException("Invalid test upgrade versionCode")
+}
 android {
     namespace = "com.epinal.reader"
     compileSdk = 35
     // The same vendored EPUB.js/JSZip bundle used by the Flutter reader, without Flutter runtime.
     sourceSets.getByName("main").assets.srcDir("../../third_party/flutter_epub_viewer/lib/assets/webpage/bundle")
     defaultConfig {
-        // Isolated prototype only. Never install this incomplete app as stable.
-        applicationId = "com.epinal.reader.kotlinprototype"
+        // Never uses the stable applicationId. Only the explicit test-upgrade build shares test storage.
+        applicationId = if (upgradeBuild == null) "com.epinal.reader.kotlinprototype" else "com.epinal.reader.romanstest"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.0.1-prototype"
+        versionCode = upgradeBuild ?: 1
+        versionName = if (upgradeBuild == null) "0.0.1-prototype" else "0.0.$upgradeBuild-kotlin-test"
+        manifestPlaceholders["appLabel"] = if (upgradeBuild == null) "Épinal Kotlin — prototype" else "Épinal Romans Test · Kotlin expérimental"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

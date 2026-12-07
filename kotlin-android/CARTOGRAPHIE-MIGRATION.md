@@ -17,7 +17,7 @@
 
 | Source | Fonctionnalités à préserver | État Kotlin |
 |---|---|---|
-| `main.dart` | bibliothèque, recherche, tri/affichage, ouverture, menus, couverture, dernière lecture, import, export, actions et thème | bibliothèque/import/recherche rudimentaires seulement ; intégration et actions manquantes |
+| `main.dart` | bibliothèque, recherche, tri/affichage, ouverture, menus, couverture, dernière lecture, import, export, actions et thème | bibliothèque/import/recherche rudimentaires et copies Flutter affichées après import ; actions et parité manquantes |
 | `storage.dart` | index livres, UUID, fichiers/couvertures, catégories, positions, annotations, suppression, romans en attente, édition précédente et journal de restauration | lecture d’index et copies vérifiées expérimentales ; bibliothèque native distincte, pas de migration complète ni activation |
 | `book_picker.dart` | choix d’un livre pour opérations | à porter |
 | `book_export.dart` | nom sûr et export EPUB | à porter |
@@ -52,7 +52,7 @@ Flutter Android utilise `FlutterSharedPreferences` avec préfixe natif `flutter.
 - `flutter.categories.v1`, `flutter.library.grid`, `flutter.library.lastOpened`, `flutter.reader.font`, `flutter.reader.theme`, `flutter.reader.mode`, `flutter.app.appearance`, autres paramètres et clés inconnues : préserver types et valeurs.
 - `flutter.novelreader.book.<slug>`, `flutter.novelreader.read.<slug>`, `flutter.novelreader.category.<slug>`, `flutter.novelreader.saved.v1`, `flutter.novelreader.history.v1` : préserver liens, catégories, lectures, favoris et historique.
 - `app_flutter/novel-downloads/<slug>/manifest.json` et chapitres JSON ; `novel-reading-cache/` distinct ; `novel-operations/status.json` et `result.epub`. Garder les caches et résultats même si incomplets, différents ou illisibles ; ne pas supprimer/recommencer automatiquement.
-- Préférences et répertoires inconnus : copier sans interprétation, ne pas les éliminer. Une sauvegarde locale ne remplace pas un export externe vérifié.
+- Préférences et répertoires inconnus : copier sans interprétation, ne pas les éliminer. Un export ZIP externe de la copie vérifiée est proposé ; conserver le fichier en lieu privé. La restauration intégrée du ZIP n’est pas encore disponible.
 
 ## Tests nécessaires avant livraison de test
 

@@ -76,7 +76,10 @@ tap('Importer')
 find('Copies importées : 1',contains=True)
 tap('Voir les copies importées')
 find('Livre conservé')
-print('Copie Flutter créée et livre importé par les écrans Android.')
+adb('shell','input','keyevent','4')
+adb('shell','input','keyevent','4')
+find('Ouvrir la copie Flutter · lecteur CFI')
+print('Copie Flutter créée, importée et affichée dans la bibliothèque Android.')
 PY
 [[ "$old_file" == "$(adb shell sha256sum "$data/app_flutter/books/upgrade-fixture.epub" | awk '{print $1}')" ]]
 [[ "$old_prefs" == "$(adb shell sha256sum "$data/shared_prefs/FlutterSharedPreferences.xml" | awk '{print $1}')" ]]

@@ -13,6 +13,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.epinal.core.LegacyLibrary
+import com.epinal.core.LegacyImportedIndex
+import com.epinal.core.ImportedLegacyEntry
 import com.epinal.core.NativeBook
 import com.epinal.core.NativeLibrary
 import java.io.File
@@ -25,11 +27,38 @@ class MainActivity : Activity() {
     private var query = ""
     private var content: LinearLayout? = null
     private var busy = false
+    private var legacyCopies:List<ImportedLegacyEntry> = emptyList()
+    private var legacyProblem:String? = null
+    private var legacyScan=0
     companion object { private const val PICK_BOOK = 7101 }
 
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); showLibrary() }
-    override fun onResume() { super.onResume(); if (content != null) renderBooks() }
-    override fun onDestroy() { io.shutdown(); super.onDestroy() }
+    override fun onResume() { super.onResume(); if (content != null) { renderBooks(); refreshLegacyCopies() } }
+    override fun onDestroy() { legacyScan++;io.shutdown(); super.onDestroy() }
+    private fun refreshLegacyCopies() {
+        val serial=++legacyScan
+        val target=File(filesDir,"legacy-import")
+        if(!File(target,"migration.json").isFile) return
+        io.execute {
+            val entries:List<ImportedLegacyEntry>
+            val error:String?
+            try {
+                entries=LegacyImportedIndex.read(File(filesDir,"legacy-snapshots/flutter-snapshot-v1"),target)
+                error=null
+            } catch(e:Exception) {
+                runOnUiThread {
+                    if(!isFinishing && !isDestroyed && serial==legacyScan) {
+                        legacyProblem="Copies Flutter indisponibles : ${e.message ?: "erreur"}. Données conservées."
+                        legacyCopies=emptyList();renderBooks()
+                    }
+                }
+                return@execute
+            }
+            runOnUiThread {
+                if(!isFinishing && !isDestroyed && serial==legacyScan) {legacyCopies=entries;legacyProblem=error;renderBooks()}
+            }
+        }
+    }
     private fun dp(n: Int) = (resources.displayMetrics.density * n).toInt()
     private fun text(value: String, size: Float, color: Int = 0xff1d2b22.toInt()) = TextView(this).apply { text=value; textSize=size; setTextColor(color) }
     private fun button(label: String, action: () -> Unit) = Button(this).apply { text=label; isAllCaps=false; setOnClickListener { action() } }
@@ -72,14 +101,25 @@ class MainActivity : Activity() {
         list.removeAllViews()
         val all = try { library.books() } catch (_: Exception) { list.addView(text("Bibliothèque illisible : aucun fichier n’a été modifié.",16f)); return }
         val filtered=all.filter { "${it.title} ${it.author}".contains(query,ignoreCase=true) }
-        list.addView(text("${filtered.size} livre(s)",12f))
-        if (filtered.isEmpty()) {
+        val legacyFiltered=legacyCopies.filter { "${it.book.title} ${it.book.author}".contains(query,ignoreCase=true) }
+        list.addView(text("${filtered.size+legacyFiltered.size} livre(s)",12f))
+        legacyProblem?.let {list.addView(text(it,14f))}
+        if (filtered.isEmpty() && legacyFiltered.isEmpty()) {
             val legacy=getSharedPreferences("FlutterSharedPreferences",MODE_PRIVATE).getString("flutter.library.v2",null)
             val note=if (legacy == null) "Importez un EPUB pour essayer le lecteur. La bibliothèque de la version stable n’est pas partagée avec ce prototype."
             else try { "Index Flutter détecté : ${LegacyLibrary.parse(legacy).size} livre(s), conservés en lecture seule." } catch (_: Exception) { "Index Flutter illisible ; aucune donnée n’a été modifiée." }
             list.addView(text(if (query.isNotBlank()) "Aucun livre trouvé." else note,16f).apply { setPadding(0,dp(30),0,0) })
         }
-        filtered.forEach { book ->
+        if(filtered.size+legacyFiltered.size>400) list.addView(text("Affichage limité aux 400 premiers résultats ; utilisez la recherche.",14f))
+        legacyFiltered.take(400).forEach { item ->
+            val card=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(12));setBackgroundColor(Color.WHITE)}
+            card.addView(text(item.book.title,17f));card.addView(text(item.book.author.ifBlank {"Auteur inconnu"},13f,0xff526d55.toInt()))
+            if(item.nativeId!=null) card.addView(button("Ouvrir la copie Flutter · lecteur CFI") {
+                startActivity(Intent(this,CfiReaderActivity::class.java).putExtra("legacyId",item.book.id))
+            }) else card.addView(text(if(item.status=="pending") "CHAPITRES NON TÉLÉCHARGÉS · conservé depuis Flutter" else "Copie indisponible : ${item.status} · original conservé",13f))
+            list.addView(card,LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(10)})
+        }
+        filtered.take((400-legacyFiltered.size).coerceAtLeast(0)).forEach { book ->
             val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(12),dp(14),dp(12)); setBackgroundColor(Color.WHITE); isClickable=true; isFocusable=true; contentDescription="Ouvrir ${book.title}"; setOnClickListener { openBook(book) } }
             card.addView(text(book.title,17f)); card.addView(text(book.author.ifBlank { "Auteur inconnu" },13f,0xff526d55.toInt()))
             card.addView(button("Essayer le lecteur CFI") { startActivity(Intent(this,CfiReaderActivity::class.java).putExtra("bookId",book.id)) })

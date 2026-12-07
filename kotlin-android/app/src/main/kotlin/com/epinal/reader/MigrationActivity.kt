@@ -12,6 +12,7 @@ import com.epinal.core.LegacyMigrationPlanner
 import com.epinal.core.LegacyOperationRecovery
 import com.epinal.core.NovelApi
 import com.epinal.core.NovelJobStore
+import com.epinal.core.LegacySnapshotExport
 import com.epinal.core.LegacySnapshot
 import com.epinal.core.TypedPreferences
 import java.io.File
@@ -25,6 +26,8 @@ class MigrationActivity : Activity() {
     private lateinit var inspect:Button
     private lateinit var importButton:Button
     private lateinit var recoverButton:Button
+    private lateinit var exportButton:Button
+    private val exportRequest=7314
     private var busy=false
     private val snapshotParent by lazy { File(filesDir,"legacy-snapshots") }
     private val snapshot by lazy { File(snapshotParent,"flutter-snapshot-v1") }
@@ -40,18 +43,19 @@ class MigrationActivity : Activity() {
         status=TextView(this).apply { setPadding(0,dp(15),0,dp(15));text="Aucune opération lancée." };root.addView(status)
         backup=button("Créer une copie de sécurité") { confirmSnapshot() };root.addView(backup)
         inspect=button("Vérifier la copie") { inspectSnapshot() };root.addView(inspect)
+        exportButton=button("Exporter la copie de sécurité") { exportSnapshot() };root.addView(exportButton)
         importButton=button("Importer des copies EPUB") { confirmImport() };root.addView(importButton)
         root.addView(button("Voir les copies importées") { startActivity(Intent(this,ImportedLegacyActivity::class.java)) })
         recoverButton=button("Préparer l’opération Flutter") { confirmOperationRecovery() };root.addView(recoverButton)
         root.addView(button("Voir les opérations Kotlin") { startActivity(Intent(this,OperationsActivity::class.java)) })
         setContentView(android.widget.ScrollView(this).apply { addView(root) })
     }
-    private fun enable(value:Boolean) { backup.isEnabled=value;inspect.isEnabled=value;importButton.isEnabled=value;recoverButton.isEnabled=value }
+    private fun enable(value:Boolean) { backup.isEnabled=value;inspect.isEnabled=value;importButton.isEnabled=value;recoverButton.isEnabled=value;exportButton.isEnabled=value }
     private fun execute(label:String, action:()->String) {
         if (busy) return
         busy=true;enable(false);status.text=label
         io.execute {
-            val message=try { action() } catch(e:Exception) { "Opération interrompue : ${e.message ?: "erreur"}. Données originales conservées." }
+            val message=try { action() } catch(e:Exception) { "Opération interrompue : ${e.message ?: "erreur"}. Données originales conservées. Si un export a échoué, le ZIP choisi peut être incomplet." }
             runOnUiThread { busy=false; if (!isFinishing && !isDestroyed) { status.text=message;enable(true) } }
         }
     }
@@ -71,6 +75,29 @@ class MigrationActivity : Activity() {
                     "Copie vérifiée créée : ${result.name}. Elle ne remplace pas une sauvegarde externe."
                 }
             }.show()
+    }
+    private fun exportSnapshot() {
+        if(busy) return
+        AlertDialog.Builder(this).setTitle("Exporter la sauvegarde ?")
+            .setMessage("Le fichier ZIP contient tous les livres, préférences et annotations copiés : conservez-le dans un lieu privé. L’export peut prendre du temps et beaucoup d’espace.")
+            .setNegativeButton("Annuler",null).setPositiveButton("Choisir un emplacement") {_,_->
+                val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/zip").putExtra(Intent.EXTRA_TITLE,"Epinal-sauvegarde-Flutter.zip")
+                try { @Suppress("DEPRECATION") startActivityForResult(intent,exportRequest) }
+                catch(e:Exception) {status.text="Impossible d’ouvrir le sélecteur : ${e.message}"}
+            }.show()
+    }
+    @Deprecated("Android activity result")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode!=exportRequest || resultCode!=RESULT_OK) return
+        val uri=data?.data ?: return
+        execute("Vérification et export de la copie…") {
+            LegacySnapshot.verify(snapshot)
+            contentResolver.openOutputStream(uri,"w")?.use { output -> LegacySnapshotExport.write(snapshot,output) }
+                ?: throw IllegalStateException("Destination inaccessible")
+            "Sauvegarde exportée. Conservez le ZIP en lieu sûr ; les données originales sont inchangées."
+        }
     }
     private fun inspectSnapshot() = execute("Vérification et diagnostic de la copie…") {
         val plan=LegacyMigrationPlanner.inspect(snapshot)

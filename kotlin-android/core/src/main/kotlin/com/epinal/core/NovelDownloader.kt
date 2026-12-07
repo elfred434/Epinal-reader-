@@ -93,12 +93,13 @@ class NovelDownloader(
                             var texts = cache.read(slug, chapter)
                             if (texts == null) {
                                 texts = retry(cancelled) { api.content(slug, chapter) }
+                                if (cancelled()) throw DownloadCancelled()
                                 cache.save(slug, chapter, texts)
                             }
                             val amount = texts.sumOf { it.toByteArray(Charsets.UTF_8).size.toLong() }
                             if (bytes.addAndGet(amount) > 60L * 1024 * 1024) throw InvalidNovelException("Roman trop volumineux.")
                             content[chapter.number] = texts
-                            onProgress(completed.incrementAndGet(), chapters.size)
+                            if (!cancelled()) onProgress(completed.incrementAndGet(), chapters.size)
                         } catch (e: Throwable) {
                             if (failure.compareAndSet(null, e)) synchronized(lock) { lock.notifyAll() }
                             break

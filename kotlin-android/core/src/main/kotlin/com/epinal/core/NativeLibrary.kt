@@ -13,13 +13,14 @@ data class NativeBook(val id: String, val title: String, val author: String)
 
 /** A new isolated store. Never writes to Flutter's books or preferences. */
 class NativeLibrary(private val root: File) {
+    companion object { private val lock = Any() }
     private val booksDir = File(root, "books")
     private val index = File(root, "library.json")
-    @Synchronized fun books(): List<NativeBook> {
-        if (!index.exists()) return emptyList()
+    fun books(): List<NativeBook> = synchronized(lock) {
+        if (!index.exists()) return@synchronized emptyList()
         if (index.length() > 20L * 1024 * 1024) throw IOException("Bibliothèque trop volumineuse.")
         val list = JSONArray(index.readText())
-        return (0 until list.length()).map { i ->
+        (0 until list.length()).map { i ->
             val o = list.getJSONObject(i)
             val id = o.getString("id")
             if (!Regex("^[a-f0-9]{64}$").matches(id)) throw IOException("Identifiant de livre invalide.")
@@ -30,7 +31,7 @@ class NativeLibrary(private val root: File) {
         require(Regex("^[a-f0-9]{64}$").matches(book.id))
         return File(booksDir, "${book.id}.epub")
     }
-    @Synchronized fun import(source: InputStream): NativeBook {
+    fun import(source: InputStream): NativeBook = synchronized(lock) {
         if (!booksDir.exists() && !booksDir.mkdirs()) throw IOException("Dossier de bibliothèque inaccessible.")
         val temp = File(booksDir, ".import-${UUID.randomUUID()}.tmp")
         var finalFile: File? = null
@@ -63,13 +64,25 @@ class NativeLibrary(private val root: File) {
                 }
                 val storedId = storedDigest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
                 if (storedId != id) throw IOException("Livre déjà indexé mais fichier altéré ; aucun remplacement effectué.")
-                return existing
+                return@synchronized existing
             }
             val book = NativeBook(id, meta.title, meta.author)
             finalFile = file(book)
-            if (finalFile.exists()) throw IOException("Un fichier non répertorié existe déjà ; aucune modification effectuée.")
-            if (!temp.renameTo(finalFile)) throw IOException("Import impossible.")
-            installed = true
+            if (finalFile.exists()) {
+                // Recovery after a crash between file installation and index commit.
+                val saved = finalFile
+                if (!saved.isFile || saved.length() != size) throw IOException("Fichier non répertorié différent ; aucun remplacement effectué.")
+                val checksum = MessageDigest.getInstance("SHA-256")
+                saved.inputStream().use { input ->
+                    val buffer = ByteArray(8192)
+                    while (true) { val n=input.read(buffer); if (n<0) break; checksum.update(buffer,0,n) }
+                }
+                val existingId=checksum.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                if (existingId != id) throw IOException("Fichier non répertorié altéré ; aucun remplacement effectué.")
+            } else {
+                if (!temp.renameTo(finalFile)) throw IOException("Import impossible.")
+                installed = true
+            }
             val json = JSONArray()
             (listOf(book) + current).forEach { b -> json.put(JSONObject().put("id", b.id).put("title", b.title).put("author", b.author)) }
             val indexTemp = File(root, ".library-${UUID.randomUUID()}.tmp")
@@ -77,7 +90,7 @@ class NativeLibrary(private val root: File) {
                 FileOutputStream(indexTemp).use { out -> out.write(json.toString().toByteArray(Charsets.UTF_8)); out.flush(); out.fd.sync() }
                 if (!indexTemp.renameTo(index)) throw IOException("Enregistrement de la bibliothèque impossible.")
             } finally { indexTemp.delete() }
-            return book
+            book
         } catch (e: Exception) {
             if (installed) finalFile?.delete()
             throw e

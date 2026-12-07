@@ -78,4 +78,14 @@ class NativeLibraryTest {
             assertEquals(listOf(book),library.books())
         } finally {root.deleteRecursively()}
     }
+    @Test fun `recovers an identical orphan after interrupted import`() {
+        val root=Files.createTempDirectory("epinal-native-orphan").toFile()
+        try {
+            val bytes=sample(); val lib=NativeLibrary(root)
+            val id=java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
+            root.resolve("books").mkdirs(); val orphan=root.resolve("books/$id.epub"); orphan.writeBytes(bytes)
+            assertEquals(id,lib.import(bytes.inputStream()).id)
+            assertContentEquals(bytes,orphan.readBytes()); assertEquals(1,lib.books().size)
+        } finally {root.deleteRecursively()}
+    }
 }

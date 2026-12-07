@@ -22,51 +22,66 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** Internal prototype service. Results remain private until explicit finalisation. */
 class NovelDownloadService : Service() {
-    private val started = AtomicBoolean(false)
     private val stopRequested = AtomicBoolean(false)
+    @Volatile private var currentRun: String? = null
     private var thread: Thread? = null
+    private var lastStartId = 0
     private var cpu: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
     private val store by lazy { NovelJobStore(File(filesDir, "native-operations")) }
-    companion object { private const val CHANNEL = "epinal-kotlin-downloads"; private const val ID = 8301 }
+    companion object {
+        private const val CHANNEL = "epinal-kotlin-downloads"
+        private const val ID = 8301
+        val active = AtomicBoolean(false)
+        private val lifecycleGuard = Any()
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         makeChannel()
         startForeground(ID, notification("Préparation du téléchargement"))
-        if (started.compareAndSet(false, true)) {
-            thread = Thread({ runTransfer() }, "epinal-kotlin-download").also { it.start() }
+        synchronized(lifecycleGuard) {
+            lastStartId = startId
+            if (active.compareAndSet(false, true)) {
+                stopRequested.set(false)
+                thread = Thread({ runTransfer() }, "epinal-kotlin-download").also { it.start() }
+            }
         }
         return START_STICKY
     }
     private fun runTransfer() {
+        var run: String? = null
         try {
-            val job = store.read() ?: return
-            if (job.optString("state") !in setOf("queued", "running")) return
+            val started = store.startRun() ?: return
+            run = started.first; currentRun = run
+            val job = started.second
             val novel = Novel(job.getString("slug"), job.getString("title"), job.optString("author", ""),
                 job.optString("description", ""), job.optInt("chapterCount", 0), job.optString("coverImageUrl", ""))
             acquireLocks()
-            store.patch(mapOf("state" to "running", "message" to "Téléchargement en cours"))
+            val token = run
             val downloader = NovelDownloader(NovelApi(), DownloadCache(File(filesDir, "native-downloads")),
                 onWaiting = { message ->
-                    store.patch(mapOf("message" to message)); updateNotification(message)
+                    if (!stopRequested.get() && store.patchRun(token, mapOf("message" to message))) updateNotification(message)
                 },
                 onProgress = { done, total ->
-                    store.patch(mapOf("done" to done, "total" to total)); updateNotification("$done / $total chapitres · ${novel.title}")
+                    if (!stopRequested.get() && store.patchRun(token, mapOf("done" to done, "total" to total))) updateNotification("$done / $total chapitres · ${novel.title}")
                 })
             val result = downloader.collect(novel.slug, job.optBoolean("refresh", false)) { stopRequested.get() }
             if (stopRequested.get()) return
             val epub = EpubBuilder.build(novel, result)
             if (stopRequested.get()) return
-            store.saveResult(epub)
-            updateNotification("Roman prêt : la finalisation reste nécessaire.")
+            if (store.saveRun(token, epub)) updateNotification("Roman prêt : la finalisation reste nécessaire.")
         } catch (e: Exception) {
-            if (!stopRequested.get()) {
-                try { store.patch(mapOf("state" to "failed", "message" to (e.message ?: "Téléchargement interrompu."))) } catch (_: Exception) {}
+            if (!stopRequested.get() && run != null) {
+                try { store.patchRun(run, mapOf("state" to "failed", "message" to (e.message ?: "Téléchargement interrompu."))) } catch (_: Exception) {}
             }
         } finally {
             releaseLocks()
-            stopSelf()
+            currentRun = null
+            synchronized(lifecycleGuard) {
+                active.set(false)
+                stopSelf(lastStartId)
+            }
         }
     }
     private fun acquireLocks() {
@@ -100,7 +115,7 @@ class NovelDownloadService : Service() {
     }
     override fun onTimeout(startId: Int, fgsType: Int) {
         stopRequested.set(true)
-        try { store.patch(mapOf("state" to "failed", "message" to "Android a interrompu le service ; ouvrez l’application pour reprendre.")) } catch (_: Exception) {}
+        try { currentRun?.let { store.patchRun(it, mapOf("state" to "failed", "message" to "Android a interrompu le service ; ouvrez l’application pour reprendre.")) } } catch (_: Exception) {}
         stopSelf(startId)
     }
     override fun onDestroy() {

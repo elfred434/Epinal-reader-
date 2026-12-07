@@ -1,6 +1,9 @@
 package com.epinal.reader
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
@@ -8,9 +11,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.epinal.core.NovelApi
+import com.epinal.core.Novel
+import com.epinal.core.NovelJobStore
+import java.io.File
 import java.util.concurrent.Executors
 
-/** Browsing only: downloading and finalisation are not connected yet. */
+/** Experimental catalog; only creation of new books is supported. */
 class CatalogActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
     private lateinit var results: LinearLayout
@@ -28,7 +34,7 @@ class CatalogActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12)) }
         root.addView(button("← Bibliothèque") { finish() })
         root.addView(TextView(this).apply { text = "Romans en ligne · aperçu"; textSize = 23f })
-        root.addView(TextView(this).apply { text = "Consultation du catalogue uniquement. Téléchargement et intégration pas encore disponibles dans cette interface." })
+        root.addView(TextView(this).apply { text = "Téléchargement expérimental : un seul roman à la fois, finalisation manuelle. Les livres existants ne sont pas mis à jour." })
         search = EditText(this).apply { hint = "Titre ou auteur"; setSingleLine(); filters = arrayOf(android.text.InputFilter.LengthFilter(80)) }
         root.addView(search)
         root.addView(button("Rechercher") { query = search.text.toString().trim(); page = 1; load() })
@@ -57,6 +63,7 @@ class CatalogActivity : Activity() {
                         val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(12), dp(8), dp(12)) }
                         card.addView(TextView(this).apply { text = book.title; textSize = 18f })
                         card.addView(TextView(this).apply { text = "${book.author.ifBlank { "Auteur inconnu" }} · ${book.chapterCount} chapitre(s)" })
+                        card.addView(button("Télécharger") { confirmDownload(book) })
                         results.addView(card)
                     }
                 }
@@ -66,6 +73,28 @@ class CatalogActivity : Activity() {
                 }
             }
         }
+    }
+    private fun confirmDownload(book: Novel) {
+        AlertDialog.Builder(this).setTitle("Télécharger ${book.title} ?")
+            .setMessage("Le téléchargement sera préparé en arrière-plan. Vous devrez ensuite l’ajouter depuis Opérations. Les mises à jour de livres existants ne sont pas prises en charge.")
+            .setNegativeButton("Annuler", null).setPositiveButton("Télécharger") { _, _ ->
+                io.execute {
+                    try {
+                        NovelJobStore(File(filesDir, "native-operations")).create(book)
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                try {
+                                    val intent=Intent(this, NovelDownloadService::class.java)
+                                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+                                } catch (_: Exception) { /* queued operation remains resumable */ }
+                                startActivity(Intent(this,OperationsActivity::class.java))
+                            }
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { if (!isFinishing && !isDestroyed) AlertDialog.Builder(this).setMessage(e.message ?: "Opération impossible.").setPositiveButton("OK",null).show() }
+                    }
+                }
+            }.show()
     }
     override fun onDestroy() { sequence++; io.shutdownNow(); super.onDestroy() }
 }

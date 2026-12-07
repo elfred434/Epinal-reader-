@@ -25,6 +25,26 @@ class NovelJobStore(private val root: File) {
             .put("author", novel.author).put("description", novel.description).put("chapterCount", novel.chapterCount)
             .put("coverImageUrl", novel.coverUrl).put("refresh", refresh).put("done", 0).put("total", 0))
     }
+    /** A run token prevents late callbacks from a previous worker changing a new run. */
+    fun startRun(): Pair<String, JSONObject>? = synchronized(lock) {
+        val state = read() ?: return@synchronized null
+        if (state.optString("state") !in setOf("queued", "running")) return@synchronized null
+        val token = UUID.randomUUID().toString()
+        state.put("runId", token).put("state", "running").put("message", "Téléchargement en cours")
+        write(state)
+        token to state
+    }
+    fun patchRun(token: String, changes: Map<String, Any>): Boolean = synchronized(lock) {
+        val state = read() ?: return@synchronized false
+        if (state.optString("runId") != token || state.optString("state") != "running") return@synchronized false
+        changes.forEach { (key, value) -> state.put(key, value) }
+        write(state); true
+    }
+    fun saveRun(token: String, bytes: ByteArray): Boolean = synchronized(lock) {
+        val state = read() ?: return@synchronized false
+        if (state.optString("runId") != token || state.optString("state") != "running") return@synchronized false
+        saveResult(bytes); true
+    }
     fun patch(changes: Map<String, Any>) = synchronized(lock) {
         val state = read() ?: throw IOException("Opération introuvable.")
         changes.forEach { (key, value) -> state.put(key, value) }
@@ -76,8 +96,14 @@ class NovelJobStore(private val root: File) {
     fun retry() = synchronized(lock) {
         val state = read() ?: throw IOException("Opération introuvable.")
         if (state.optString("state") !in setOf("queued", "running", "failed")) throw IOException("Opération non reprenable.")
-        state.put("state", "queued").put("message", "Reprise demandée.")
+        state.put("state", "queued").put("message", "Reprise demandée.").remove("runId")
         write(state)
+    }
+    /** Discard status only; never deletes a staged result or chapter cache. */
+    fun discardFailed() = synchronized(lock) {
+        val state = read() ?: throw IOException("Opération introuvable.")
+        if (state.optString("state") != "failed" || resultFile.exists()) throw IOException("Opération non supprimable ; résultat conservé.")
+        if (!statusFile.delete()) throw IOException("Impossible de retirer l’opération.")
     }
     private fun write(value: JSONObject) = atomicWrite(statusFile, value.toString().toByteArray(Charsets.UTF_8))
     private fun atomicWrite(destination: File, bytes: ByteArray) {

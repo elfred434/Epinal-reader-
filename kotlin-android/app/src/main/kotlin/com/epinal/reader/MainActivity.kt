@@ -46,6 +46,7 @@ class MainActivity : Activity() {
         actions.addView(button("Importer EPUB") { pickBook() },LinearLayout.LayoutParams(0,dp(50),1f))
         actions.addView(button("Romans en ligne") { startActivity(Intent(this, CatalogActivity::class.java)) },LinearLayout.LayoutParams(0,dp(50),1f))
         root.addView(actions)
+        root.addView(button("Suivre les opérations") { startActivity(Intent(this, OperationsActivity::class.java)) })
         val search=EditText(this).apply { hint="Rechercher un livre"; setSingleLine(true); setText(query); setPadding(dp(20),0,dp(20),0) }
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}

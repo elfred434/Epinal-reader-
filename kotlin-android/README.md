@@ -8,9 +8,9 @@ Ce projet Android est distinct de l’application Flutter stable. Il est **incom
 - Lecture prudente de l’index `library.v2` de l’application Flutter (identifiants, titre, catégories, position CFI et métadonnées de romans). Les champs inconnus restent conservés dans leur JSON ; aucun fichier de l’utilisateur n’est modifié.
 - Client Novel Readers HTTPS à origine fixe, validation des identifiants, limites de réponses, refus des données partielles et gestion des erreurs temporaires.
 - Moteur de collecte parallèle (12 chapitres maximum), limitation de cadence, nouvelles tentatives et cache atomique séparé du cache Flutter.
-- Service Android natif prototype avec notification, reprise et fichier de résultat privé ; il n’est pas encore raccordé à l’interface ni validé sur appareil. Le catalogue ne lance aucun téléchargement.
+- Service Android natif prototype avec notification, reprise et fichier de résultat privé ; raccordé à l’interface expérimentale pour les nouveaux livres ; il n’est pas encore validé sur appareil. Une seule opération est prise en charge.
 - Construction d’un EPUB en mémoire avec assainissement des chapitres ; aucune édition n’est appliquée à la bibliothèque. La compatibilité complète avec les EPUB créés par Flutter et le lecteur reste à valider.
-- Cœur de finalisation d’un résultat téléchargé, avec reprise en cas d’interruption et vérification d’un doublon : non raccordé à l’interface ni validé sur appareil.
+- Finalisation manuelle d’un nouveau livre téléchargé, avec reprise en cas d’interruption et vérification d’un doublon : non validée sur appareil.
 - Copie de sécurité expérimentale des fichiers Flutter et des préférences typées, avec vérification et sans écrasement : non raccordée à l’interface et ne constitue pas une migration.
 - Tests JVM du code natif ; workflow de compilation du prototype isolé.
 
@@ -18,7 +18,7 @@ Ce projet Android est distinct de l’application Flutter stable. Il est **incom
 
 - Lecteur EPUB complet, couverture, export, recherche dans le texte, navigation complète, tous les modes, signets, notes et surlignages. L’import et le lecteur rudimentaire ne prennent en charge qu’un sous-ensemble des EPUB ; section et position de défilement approximatives sont enregistrées séparément des CFI. Scripts désactivés et requêtes WebView filtrées, mais pas encore d’audit de sécurité complet ni de tests sur appareil.
 - Conversion ou restitution des positions et annotations EPUB.js/CFI ; elles restent **préservées brutes** et ne sont pas encore exploitables.
-- Écrans de catalogue complet, lecture en ligne, suivi de téléchargement, intégration et validation du service Android et de ses notifications, intégration de la génération EPUB, comparaison et confirmation des mises à jour, paramètres et mises à jour de l’application.
+- Écrans de catalogue complet, lecture en ligne, suivi avancé des téléchargements, validation du service Android et de ses notifications, intégration complète de la génération EPUB, comparaison et confirmation des mises à jour, paramètres et mises à jour de l’application.
 - Migration réelle des données Flutter, tests de mise à jour sur appareil, signature stable et publication. Ne jamais écrire ni effacer les données originales avant validation complète.
 
 La cible de transition est une mise à jour de la version **test** `com.epinal.reader.romanstest`, pas de la version stable. Le prototype actuel reste isolé ; il ne constitue pas cette mise à jour. Voir [MISE-A-JOUR-TEST.md](MISE-A-JOUR-TEST.md) pour les conditions de signature, de canal, de migration et de validation. La version stable reste indépendante.

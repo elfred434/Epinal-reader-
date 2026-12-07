@@ -74,4 +74,20 @@ class NovelJobStoreTest {
             assertEquals(book,store.importReady(library)); assertNull(store.read())
         } finally {root.deleteRecursively()}
     }
+    @Test fun `stale worker cannot change new run or save result`() {
+        val root=Files.createTempDirectory("epinal-job-runs").toFile()
+        try {
+            val first=NovelJobStore(root); val second=NovelJobStore(root)
+            first.create(Novel("roman","Titre","","",1))
+            val old=first.startRun()!!.first
+            first.retry()
+            val current=second.startRun()!!.first
+            assertNotEquals(old,current)
+            assertFalse(first.patchRun(old,mapOf("state" to "failed")))
+            assertFalse(first.saveRun(old,byteArrayOf(1)))
+            assertTrue(second.patchRun(current,mapOf("done" to 1)))
+            assertEquals("running",first.read()!!.getString("state"))
+            assertEquals(1,first.read()!!.getInt("done"))
+        } finally { root.deleteRecursively() }
+    }
 }

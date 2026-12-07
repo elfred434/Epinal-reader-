@@ -67,4 +67,15 @@ class NativeLibraryTest {
         } finally {root.deleteRecursively()}
     }
 
+    @Test fun `duplicate import refuses a damaged indexed book`() {
+        val root=Files.createTempDirectory("epinal-native-damaged").toFile()
+        try {
+            val library=NativeLibrary(root); val bytes=sample()
+            val book=library.import(bytes.inputStream())
+            library.file(book).writeBytes(byteArrayOf(9))
+            assertFailsWith<java.io.IOException> { library.import(bytes.inputStream()) }
+            assertContentEquals(byteArrayOf(9), library.file(book).readBytes())
+            assertEquals(listOf(book),library.books())
+        } finally {root.deleteRecursively()}
+    }
 }

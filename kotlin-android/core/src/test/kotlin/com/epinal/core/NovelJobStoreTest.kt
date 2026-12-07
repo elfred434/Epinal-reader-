@@ -37,4 +37,41 @@ class NovelJobStoreTest {
         } finally {root.deleteRecursively()}
     }
 
+    @Test fun `finalisation imports once and clears only after successful import`() {
+        val root=Files.createTempDirectory("epinal-kotlin-finalise").toFile()
+        try {
+            val store=NovelJobStore(root.resolve("job"))
+            val library=NativeLibrary(root.resolve("library"))
+            val novel=Novel("roman","Titre","Auteur","",1)
+            val chapters=listOf(Chapter("1","Chapitre"))
+            val epub=EpubBuilder.build(novel,CollectedNovel(chapters,mapOf("1" to listOf("Texte"))))
+            store.create(novel); store.patch(mapOf("state" to "running")); store.saveResult(epub)
+            val book=store.importReady(library)
+            assertEquals(listOf(book),library.books())
+            assertContentEquals(epub, library.file(book).readBytes())
+            assertNull(store.read()); assertFalse(store.resultFile.exists())
+            store.create(novel)
+        } finally {root.deleteRecursively()}
+    }
+    @Test fun `finalisation failure preserves staged result`() {
+        val root=Files.createTempDirectory("epinal-kotlin-finalise-bad").toFile()
+        try {
+            val store=NovelJobStore(root.resolve("job")); store.create(Novel("roman","Titre","","",1))
+            store.patch(mapOf("state" to "running")); store.saveResult(byteArrayOf(1,2))
+            assertFails { store.importReady(NativeLibrary(root.resolve("library"))) }
+            assertEquals("ready",store.read()!!.getString("state"))
+            assertContentEquals(byteArrayOf(1,2),store.resultFile.readBytes())
+        } finally {root.deleteRecursively()}
+    }
+    @Test fun `recovery finishes cleanup from imported state`() {
+        val root=Files.createTempDirectory("epinal-kotlin-finalise-resume").toFile()
+        try {
+            val library=NativeLibrary(root.resolve("library"))
+            val bytes=EpubBuilder.build(Novel("roman","Titre","","",1),CollectedNovel(listOf(Chapter("1","Un")),mapOf("1" to listOf("Texte"))))
+            val book=library.import(bytes.inputStream())
+            val store=NovelJobStore(root.resolve("job")); store.create(Novel("roman","Titre","","",1))
+            store.patch(mapOf("state" to "imported", "nativeBookId" to book.id))
+            assertEquals(book,store.importReady(library)); assertNull(store.read())
+        } finally {root.deleteRecursively()}
+    }
 }

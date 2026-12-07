@@ -53,7 +53,18 @@ class NativeLibrary(private val root: File) {
             val meta = EpubArchive(temp).metadata()
             val id = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
             val current = books()
-            current.firstOrNull { it.id == id }?.let { return it }
+            current.firstOrNull { it.id == id }?.let { existing ->
+                val stored = file(existing)
+                if (!stored.isFile || stored.length() != size) throw IOException("Livre déjà indexé mais fichier absent ou altéré ; aucun remplacement effectué.")
+                val storedDigest = MessageDigest.getInstance("SHA-256")
+                stored.inputStream().use { input ->
+                    val buffer = ByteArray(8192)
+                    while (true) { val n = input.read(buffer); if (n < 0) break; storedDigest.update(buffer, 0, n) }
+                }
+                val storedId = storedDigest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                if (storedId != id) throw IOException("Livre déjà indexé mais fichier altéré ; aucun remplacement effectué.")
+                return existing
+            }
             val book = NativeBook(id, meta.title, meta.author)
             finalFile = file(book)
             if (finalFile.exists()) throw IOException("Un fichier non répertorié existe déjà ; aucune modification effectuée.")

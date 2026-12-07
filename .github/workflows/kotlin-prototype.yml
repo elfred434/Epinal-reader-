@@ -2,7 +2,7 @@ name: Vérifier le prototype Kotlin
 on:
   push:
     branches: [reecriture-kotlin]
-    paths: ['kotlin-android/**', '.github/workflows/kotlin-prototype.yml']
+    paths: ['kotlin-android/**', 'third_party/flutter_epub_viewer/lib/assets/webpage/bundle/**', '.github/workflows/kotlin-prototype.yml']
   workflow_dispatch:
 permissions: { contents: read }
 jobs:
@@ -17,6 +17,9 @@ jobs:
       - name: Tester et compiler le prototype isolé
         working-directory: kotlin-android
         run: gradle --no-daemon :core:test :app:assembleDebug
+      - name: Tester le pont CFI JavaScript
+        working-directory: kotlin-android
+        run: node tests/cfi_reader_test.js
       - uses: actions/upload-artifact@v4
         with:
           name: Epinal-Kotlin-prototype-non-final

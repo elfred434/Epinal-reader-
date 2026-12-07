@@ -9,6 +9,7 @@
     <application android:label="Épinal Kotlin — prototype" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/AppTheme">
         <service android:name=".NovelDownloadService" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="false" />
         <activity android:name=".ReaderActivity" android:exported="false" />
+        <activity android:name=".CfiReaderActivity" android:exported="false" />
         <activity android:name=".CatalogActivity" android:exported="false" />
         <activity android:name=".OperationsActivity" android:exported="false" />
         <activity android:name=".MigrationActivity" android:exported="false" />

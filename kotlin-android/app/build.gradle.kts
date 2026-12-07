@@ -2,6 +2,8 @@ plugins { id("com.android.application"); kotlin("android") }
 android {
     namespace = "com.epinal.reader"
     compileSdk = 35
+    // The same vendored EPUB.js/JSZip bundle used by the Flutter reader, without Flutter runtime.
+    sourceSets.getByName("main").assets.srcDir("../../third_party/flutter_epub_viewer/lib/assets/webpage/bundle")
     defaultConfig {
         // Isolated prototype only. Never install this incomplete app as stable.
         applicationId = "com.epinal.reader.kotlinprototype"

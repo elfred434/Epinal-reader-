@@ -46,9 +46,10 @@ class ImportedLegacyActivity : Activity() {
         val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(0,dp(12),0,dp(12)) }
         card.addView(TextView(this).apply {text=entry.book.title;textSize=18f})
         card.addView(TextView(this).apply {text="${entry.book.author} · ${entry.status}"})
-        if (entry.nativeId != null) card.addView(button("Ouvrir la copie") {
-            startActivity(Intent(this,ReaderActivity::class.java).putExtra("legacyId",entry.book.id))
-        })
+        if (entry.nativeId != null) {
+            card.addView(button("Ouvrir la copie") { startActivity(Intent(this,ReaderActivity::class.java).putExtra("legacyId",entry.book.id)) })
+            card.addView(button("Essayer le lecteur CFI") { startActivity(Intent(this,CfiReaderActivity::class.java).putExtra("legacyId",entry.book.id)) })
+        }
         if (!entry.highlights.isNullOrBlank() || !entry.marks.isNullOrBlank()) card.addView(button("Voir notes et signets enregistrés") { showNotes(entry) })
         list.addView(card)
     }

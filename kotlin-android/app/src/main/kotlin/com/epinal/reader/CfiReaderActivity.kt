@@ -1,0 +1,205 @@
+package com.epinal.reader
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import com.epinal.core.EpubArchive
+import com.epinal.core.ImportedLegacyEntry
+import com.epinal.core.LegacyImportedIndex
+import com.epinal.core.NativeLibrary
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.util.Locale
+import java.util.concurrent.Executors
+
+/** Experimental EPUB.js reader. Originals are never modified; do not use for stable upgrades yet. */
+class CfiReaderActivity : Activity() {
+    private val io=Executors.newSingleThreadExecutor()
+    private val prefs by lazy { getSharedPreferences("experimental-cfi-reader",Context.MODE_PRIVATE) }
+    private var legacyId=""
+    private var entry:ImportedLegacyEntry?=null
+    private var archive:EpubArchive?=null
+    private var web:WebView?=null
+    private var position:TextView?=null
+    private var currentCfi=""
+    private var selectedCfi=""
+    private var selectedText=""
+    private var initialCfi=""
+    private var initialHighlights=JSONArray()
+    private var loaded=false
+    private fun dp(n:Int)=(resources.displayMetrics.density*n).toInt()
+    private fun toast(s:String) { if (!isFinishing && !isDestroyed) Toast.makeText(this,s,Toast.LENGTH_LONG).show() }
+    private fun button(s:String, f:()->Unit)=Button(this).apply {text=s;isAllCaps=false;setOnClickListener {f()} }
+    private fun validCfi(s:String)=s.length in 10..8191 && s.startsWith("epubcfi(") && s.endsWith(")")
+    private fun decode(raw:String?):JSONArray = try { if (raw.isNullOrBlank()) JSONArray() else JSONArray(raw) } catch (_:Exception) { JSONArray() }
+    override fun onCreate(savedInstanceState:Bundle?) {
+        super.onCreate(savedInstanceState)
+        legacyId=intent.getStringExtra("legacyId").orEmpty()
+        if (!Regex("^[A-Za-z0-9-]{1,128}$").matches(legacyId)) {finish();return}
+        setContentView(TextView(this).apply {text="Vérification du livre et des données…";setPadding(dp(20),dp(20),dp(20),dp(20))})
+        io.execute {
+            try {
+                val target=File(filesDir,"legacy-import")
+                val item=LegacyImportedIndex.read(File(filesDir,"legacy-snapshots/flutter-snapshot-v1"),target).firstOrNull {it.book.id==legacyId}
+                    ?: throw IllegalStateException("Livre d’origine introuvable.")
+                val id=item.nativeId ?: throw IllegalStateException("Copie EPUB non disponible.")
+                val library=NativeLibrary(File(target,"native-library"))
+                val b=library.books().firstOrNull {it.id==id} ?: throw IllegalStateException("Livre importé introuvable.")
+                val epub=EpubArchive(library.file(b));epub.metadata()
+                val saved=prefs.getString("$legacyId.cfi",null)
+                val initial=saved ?: item.book.cfi.orEmpty()
+                val ranges=JSONArray()
+                val legacyNotes=decode(item.highlights);val newNotes=decode(prefs.getString("$legacyId.notes",null))
+                for (array in listOf(legacyNotes,newNotes)) for (i in 0 until minOf(array.length(),2000)) {
+                    val c=array.optJSONObject(i)?.optString("cfi").orEmpty()
+                    if (validCfi(c)) ranges.put(c)
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    entry=item;archive=epub;initialCfi=initial;initialHighlights=ranges;showReader()
+                }
+            } catch(e:Exception) {runOnUiThread {toast("Ouverture impossible : ${e.message}");finish()} }
+        }
+    }
+    private fun showReader() {
+        val root=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.WHITE)}
+        val header=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
+        header.addView(button("←") {finish()});header.addView(button("Sommaire") {js("window.epinal.toc()")})
+        header.addView(button("Notes") {showNotes()});header.addView(button("Signet") {bookmark()})
+        root.addView(header)
+        position=TextView(this).apply {text="Lecteur CFI expérimental · chargement…";setPadding(dp(8),0,0,0)};root.addView(position)
+        val w=WebView(this)
+        w.settings.javaScriptEnabled=true
+        w.settings.allowFileAccess=false;w.settings.allowContentAccess=false;w.settings.domStorageEnabled=false
+        w.settings.javaScriptCanOpenWindowsAutomatically=false;w.settings.setSupportMultipleWindows(false)
+        w.settings.cacheMode=android.webkit.WebSettings.LOAD_NO_CACHE
+        w.settings.mixedContentMode=android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        w.addJavascriptInterface(Bridge(),"EpinalBridge")
+        w.webViewClient=Client();web=w
+        root.addView(w,LinearLayout.LayoutParams(-1,0,1f))
+        val nav=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
+        nav.addView(button("← Précédent") {js("window.epinal.previous()")},LinearLayout.LayoutParams(0,dp(50),1f))
+        nav.addView(button("Ajouter une note") {addSelection()},LinearLayout.LayoutParams(0,dp(50),1f))
+        nav.addView(button("Suivant →") {js("window.epinal.next()")},LinearLayout.LayoutParams(0,dp(50),1f))
+        root.addView(nav);setContentView(root);w.loadUrl("https://reader.epinal.invalid/reader/index.html")
+    }
+    private fun js(code:String) { web?.evaluateJavascript(code,null) }
+    private fun open(initial:String) { loaded=false;js("window.epinal.open(${JSONObject.quote(initial)},${initialHighlights})") }
+    private inner class Bridge {
+        @JavascriptInterface fun post(raw:String) {
+            if (raw.length>100_000) return
+            val event=try { JSONObject(raw) } catch (_:Exception) {return}
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val data=event.optJSONObject("data") ?: JSONObject()
+                when(event.optString("event")) {
+                    "hostReady" -> open(initialCfi)
+                    "ready" -> {loaded=true;position?.text="Lecteur CFI expérimental · ouvert"}
+                    "position" -> {
+                        val c=data.optString("cfi")
+                        if (loaded && validCfi(c)) {currentCfi=c;prefs.edit().putString("$legacyId.cfi",c).apply()}
+                    }
+                    "selection" -> {
+                        val c=data.optString("cfi");val t=data.optString("text").take(5000)
+                        if (loaded && validCfi(c) && t.isNotBlank()) {selectedCfi=c;selectedText=t;toast("Passage sélectionné : utilisez Ajouter une note.")}
+                    }
+                    "toc" -> showToc(data.optJSONArray("items") ?: JSONArray())
+                    "error" -> {
+                        position?.text="Ouverture ou navigation impossible. Les données originales sont conservées."
+                        AlertDialog.Builder(this@CfiReaderActivity).setTitle("Lecteur expérimental")
+                            .setMessage(data.optString("message").take(500)+"\nVous pouvez réessayer depuis le début ; la position originale reste dans la sauvegarde.")
+                            .setNegativeButton("Fermer",null).setPositiveButton("Depuis le début") {_,_->open("")}.show()
+                    }
+                }
+            }
+        }
+    }
+    private fun showToc(items:JSONArray) {
+        val targets=mutableListOf<String>();val labels=mutableListOf<String>()
+        for (i in 0 until minOf(items.length(),300)) {
+            val item=items.optJSONObject(i) ?: continue
+            val target=item.optString("href");if (target.isBlank() || target.length>2000 || target.contains('\\') || target.startsWith("//") || Regex("^[A-Za-z][A-Za-z0-9+.-]*:").containsMatchIn(target)) continue
+            targets.add(target);labels.add("  ".repeat(item.optInt("depth").coerceIn(0,5))+item.optString("label").take(200))
+        }
+        if (labels.isEmpty()) {toast("Sommaire indisponible.");return}
+        AlertDialog.Builder(this).setTitle("Sommaire").setItems(labels.toTypedArray()) {_,i->js("window.epinal.display(${JSONObject.quote(targets[i])})")}.setNegativeButton("Fermer",null).show()
+    }
+    private fun append(key:String,value:JSONObject) {
+        val list=decode(prefs.getString("$legacyId.$key",null))
+        if (list.length()>=2000) {toast("Trop d’éléments enregistrés.");return}
+        list.put(value);prefs.edit().putString("$legacyId.$key",list.toString()).apply()
+    }
+    private fun bookmark() {
+        if (!loaded || !validCfi(currentCfi)) {toast("Position pas encore disponible.");return}
+        append("marks",JSONObject().put("cfi",currentCfi).put("label","Signet Kotlin"));toast("Signet ajouté dans le prototype.")
+    }
+    private fun addSelection() {
+        if (!loaded || !validCfi(selectedCfi) || selectedText.isBlank()) {toast("Sélectionnez d’abord un passage.");return}
+        val c=selectedCfi;val t=selectedText;val input=EditText(this).apply {hint="Note facultative";setLines(3)}
+        AlertDialog.Builder(this).setTitle("Ajouter une note").setView(input).setNegativeButton("Annuler",null).setPositiveButton("Enregistrer") {_,_->
+            append("notes",JSONObject().put("cfi",c).put("text",t).put("note",input.text.toString().take(5000)))
+            js("window.epinal.highlight(${JSONObject.quote(c)})");selectedCfi="";selectedText=""
+        }.show()
+    }
+    private fun showNotes() {
+        val item=entry ?: return
+        val names=mutableListOf<String>();val targets=mutableListOf<String>()
+        fun add(raw:String?, isNote:Boolean, prefix:String) {
+            val list=decode(raw)
+            for(i in 0 until minOf(list.length(),500)) {
+                val v=list.optJSONObject(i) ?: continue;val c=v.optString("cfi")
+                if (!validCfi(c)) continue
+                val label=if (isNote) "${v.optString("text").take(100)} · ${v.optString("note").take(100)}" else v.optString("label","Signet").take(180)
+                names.add("$prefix $label");targets.add(c)
+            }
+        }
+        add(item.marks,false,"Flutter ·");add(item.highlights,true,"Flutter ·")
+        add(prefs.getString("$legacyId.marks",null),false,"Kotlin ·");add(prefs.getString("$legacyId.notes",null),true,"Kotlin ·")
+        if(names.isEmpty()){toast("Aucun signet ou note disponible.");return}
+        AlertDialog.Builder(this).setTitle("Notes et signets").setItems(names.toTypedArray()) {_,i->js("window.epinal.display(${JSONObject.quote(targets[i])})")}.setNegativeButton("Fermer",null).show()
+    }
+    override fun onDestroy() {web?.stopLoading();web?.removeJavascriptInterface("EpinalBridge");web?.destroy();web=null;io.shutdown();super.onDestroy()}
+    private inner class Client:WebViewClient() {
+        private fun blocked()=WebResourceResponse("text/plain","UTF-8",403,"Forbidden",mapOf("Cache-Control" to "no-store"),ByteArrayInputStream(ByteArray(0)))
+        override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
+            val u=request.url
+            return request.isForMainFrame || request.method!="GET" || u.scheme!="https" || u.host!="reader.epinal.invalid" || u.port!=-1 || u.userInfo!=null
+        }
+        override fun shouldInterceptRequest(view:WebView,request:WebResourceRequest):WebResourceResponse {
+            val u=request.url
+            if (request.method!="GET" || u.scheme!="https" || u.host!="reader.epinal.invalid" || u.port!=-1 || u.userInfo!=null || u.encodedQuery!=null) return blocked()
+            val path=u.path?.removePrefix("/") ?: return blocked()
+            val asset=path.removePrefix("reader/")
+            val bytes=try {
+                if (path.startsWith("reader/") && asset in setOf("epub.js","jszip.min.js")) assets.open(asset).use {it.readBytes()}
+                else if (path.startsWith("reader/") && asset in setOf("index.html","reader.css","reader.js")) assets.open("cfi-reader/$asset").use {it.readBytes()}
+                else if (path.startsWith("book/")) archive?.resource(path.removePrefix("book/")) ?: return blocked()
+                else return blocked()
+            } catch (_:Exception) {return blocked()}
+            val mime=when(path.substringAfterLast('.',"").lowercase(Locale.ROOT)) {
+                "html" -> "text/html"; "xhtml" -> "application/xhtml+xml"; "xml","opf","ncx" -> "application/xml"
+                "js" -> "application/javascript"; "css" -> "text/css"; "jpg","jpeg" -> "image/jpeg";"png" -> "image/png";"gif" -> "image/gif"
+                "svg" -> "image/svg+xml";"webp" -> "image/webp";"woff" -> "font/woff";"woff2" -> "font/woff2";"ttf" -> "font/ttf";"otf" -> "font/otf"
+                else -> "application/octet-stream"
+            }
+            val headers=mapOf("Content-Security-Policy" to "default-src 'self' data: blob:; script-src 'self'; connect-src 'self'; object-src 'none'; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; form-action 'none'",
+                "Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff")
+            return WebResourceResponse(mime,if (mime.startsWith("text/") || mime.contains("xml") || mime.contains("javascript")) "UTF-8" else null,200,"OK",headers,ByteArrayInputStream(bytes))
+        }
+    }
+}

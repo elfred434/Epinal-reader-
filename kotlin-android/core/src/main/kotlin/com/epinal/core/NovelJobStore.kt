@@ -28,6 +28,26 @@ class NovelJobStore(private val root: File) {
         if (legacyOrigin != null) item.put("legacyOrigin",legacyOrigin)
         write(item)
     }
+    /** Stage a verified legacy result only while its imported job is queued; never steal a live run. */
+    fun stageLegacyResult(origin:String, slug:String, bytes:ByteArray) = synchronized(lock) {
+        val state=read() ?: throw IOException("Opération introuvable.")
+        if (state.optString("legacyOrigin") != origin || state.optString("slug") != slug)
+            throw IOException("Opération différente ; résultat conservé.")
+        when(state.optString("state")) {
+            "ready" -> if (!resultFile.isFile || !resultFile.readBytes().contentEquals(bytes))
+                throw IOException("Résultat Kotlin différent ; aucun remplacement effectué.")
+            "queued" -> {
+                if (bytes.isEmpty() || bytes.size > 50 * 1024 * 1024) throw IOException("Résultat invalide.")
+                if(resultFile.exists()) {
+                    if(!resultFile.isFile || resultFile.length()!=bytes.size.toLong() || !resultFile.readBytes().contentEquals(bytes))
+                        throw IOException("Un résultat différent existe déjà ; aucun fichier écrasé.")
+                } else atomicWrite(resultFile,bytes)
+                state.put("state","ready").put("message","Résultat Flutter récupéré ; finalisation nécessaire.")
+                write(state)
+            }
+            else -> throw IOException("Opération déjà démarrée ; résultat Flutter conservé.")
+        }
+    }
     /** A run token prevents late callbacks from a previous worker changing a new run. */
     fun startRun(): Pair<String, JSONObject>? = synchronized(lock) {
         val state = read() ?: return@synchronized null

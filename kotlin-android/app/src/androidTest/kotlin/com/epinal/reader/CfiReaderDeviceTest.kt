@@ -44,19 +44,24 @@ class CfiReaderDeviceTest {
             val originalBytes=EpubBuilder.build(Novel("roman","Roman test","Auteur","",2),CollectedNovel(chapters,mapOf("1" to listOf("Texte du premier chapitre"),"2" to listOf("Le second chapitre particulier"))))
             // A deliberately scripted EPUB must not be able to execute its own code.
             val rewritten=java.io.ByteArrayOutputStream()
+            var injectionCount=0
             java.util.zip.ZipInputStream(originalBytes.inputStream()).use { input ->
                 java.util.zip.ZipOutputStream(rewritten).use { output ->
                     while(true) {
                         val e=input.nextEntry ?: break
                         output.putNextEntry(java.util.zip.ZipEntry(e.name))
                         if(e.name == "OEBPS/chapter-2.xhtml") {
-                            val html=input.readBytes().toString(Charsets.UTF_8).replace("</body>","<script>window.top.__epinalAttack = true;</script></body>")
-                            output.write(html.toByteArray(Charsets.UTF_8))
+                            val html=input.readBytes().toString(Charsets.UTF_8)
+                            assertTrue("Le chapitre ciblé ne comporte pas de balise body",html.contains("</body>"))
+                            val injected=html.replace("</body>","<script>window.top.__epinalAttack = true;</script></body>")
+                            assertTrue(injected.contains("window.top.__epinalAttack"));injectionCount++
+                            output.write(injected.toByteArray(Charsets.UTF_8))
                         } else input.copyTo(output)
                         output.closeEntry();input.closeEntry()
                     }
                 }
             }
+            assertEquals("Le scénario malveillant doit avoir modifié un chapitre",1,injectionCount)
             val bytes=rewritten.toByteArray()
             val original=File(books,"$id.epub");original.writeBytes(bytes)
             val initial="epubcfi(/6/4!/4/4/1:2)"

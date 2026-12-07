@@ -53,4 +53,17 @@ class LegacyOperationRecoveryTest {
             assertTrue(root.resolve("flutter/novel-operations/status.json").isFile)
         } finally {root.deleteRecursively()}
     }
+    @Test fun `recovery never takes over a running operation`() {
+        val root=Files.createTempDirectory("legacy-job-active").toFile()
+        try {
+            val store=NovelJobStore(root)
+            val origin="a".repeat(64)
+            store.create(novel,false,origin)
+            val run=store.startRun()!!
+            assertFailsWith<java.io.IOException> { store.stageLegacyResult(origin,novel.slug,byteArrayOf(1,2,3)) }
+            assertEquals(run.first,store.read()!!.getString("runId"))
+            assertEquals("running",store.read()!!.getString("state"))
+            assertFalse(store.resultFile.exists())
+        } finally {root.deleteRecursively()}
+    }
 }

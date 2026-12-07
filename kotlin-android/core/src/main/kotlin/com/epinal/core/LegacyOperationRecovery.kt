@@ -48,13 +48,7 @@ object LegacyOperationRecovery {
             val bytes=file.readBytes()
             if(digest(bytes)!=expected) throw IOException("Résultat Flutter altéré ; original conservé.")
             if(current==null) store.create(candidate.novel,false,candidate.origin)
-            val now=store.read() ?: throw IOException("État absent.")
-            if(now.optString("state") == "ready") {
-                if(!store.resultFile.isFile || digest(store.resultFile.readBytes())!=expected) throw IOException("Résultat Kotlin différent ; aucun remplacement effectué.")
-            } else {
-                val token=store.startRun()?.first ?: throw IOException("Opération non reprenable.")
-                if(!store.saveRun(token,bytes)) throw IOException("Opération modifiée ; résultat d’origine conservé.")
-            }
+            store.stageLegacyResult(candidate.origin,candidate.novel.slug,bytes)
         } else {
             if(current==null) {
                 if(!candidate.restart) {

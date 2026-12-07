@@ -201,7 +201,13 @@ class CfiReaderActivity : Activity() {
                 "svg" -> "image/svg+xml";"webp" -> "image/webp";"woff" -> "font/woff";"woff2" -> "font/woff2";"ttf" -> "font/ttf";"otf" -> "font/otf"
                 else -> "application/octet-stream"
             }
-            val headers=mapOf("Content-Security-Policy" to "default-src 'self' data: blob:; script-src 'self'; connect-src 'self'; object-src 'none'; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; form-action 'none'",
+            // A served book resource is never permitted to load scripts, even if opened directly.
+            // EPUB.js also uses script-disabled sandboxed iframes for the rendered chapter.
+            if(path.startsWith("book/") && mime == "application/javascript") return blocked()
+            val csp=if(path.startsWith("book/"))
+                "default-src 'none'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'"
+            else "default-src 'self' data: blob:; script-src 'self'; connect-src 'self'; object-src 'none'; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; form-action 'none'"
+            val headers=mapOf("Content-Security-Policy" to csp,
                 "Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff")
             return WebResourceResponse(mime,if (mime.startsWith("text/") || mime.contains("xml") || mime.contains("javascript")) "UTF-8" else null,200,"OK",headers,ByteArrayInputStream(bytes))
         }

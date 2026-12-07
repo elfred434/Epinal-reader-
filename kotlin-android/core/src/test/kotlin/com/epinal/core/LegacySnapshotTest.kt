@@ -16,11 +16,15 @@ class LegacySnapshotTest {
             assertEquals("book bytes",original.readText())
             assertEquals("book bytes",copy.resolve("app_flutter/books/abc.epub").readText())
             assertEquals(prefs,copy.resolve("preferences.json").readText())
+            LegacySnapshot.verify(copy)
             val files=JSONObject(copy.resolve("manifest.json").readText()).getJSONArray("files")
             assertEquals("books/abc.epub",files.getJSONObject(0).getString("path"))
             assertEquals(64,files.getJSONObject(0).getString("sha256").length)
             assertFails { LegacySnapshot.create(src,prefs,root.resolve("backups")) }
             assertEquals("book bytes",copy.resolve("app_flutter/books/abc.epub").readText())
+            copy.resolve("app_flutter/books/abc.epub").writeText("tampered!!")
+            assertFails { LegacySnapshot.verify(copy) }
+            assertEquals("book bytes", original.readText())
         } finally { root.deleteRecursively() }
     }
     @Test fun `rejects nested destinations and symbolic links`() {

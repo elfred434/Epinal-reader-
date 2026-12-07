@@ -74,12 +74,46 @@ object LegacySnapshot {
             copyDirectory(src, data, "", 0)
             fun writeFile(file: File, text: String) { FileOutputStream(file).use { it.write(text.toByteArray(Charsets.UTF_8)); it.flush(); it.fd.sync() } }
             writeFile(File(stage, "preferences.json"), typedPreferencesJson)
-            writeFile(File(stage, "manifest.json"), JSONObject().put("version", 1).put("files", manifest).toString())
+            val prefsDigest = MessageDigest.getInstance("SHA-256").digest(typedPreferencesJson.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it.toInt() and 255) }
+            writeFile(File(stage, "manifest.json"), JSONObject().put("version", 1).put("preferencesSha256", prefsDigest).put("files", manifest).toString())
+            verify(stage)
             if (destination.exists() || !stage.renameTo(destination)) throw IOException("Activation de la sauvegarde impossible.")
             destination
         } catch (e: Exception) {
             stage.deleteRecursively()
             throw e
+        }
+    }
+    /** Checks copy integrity before using it; does not establish provenance or trust. */
+    fun verify(snapshot: File) {
+        val root = snapshot.canonicalFile
+        val manifestFile = File(root, "manifest.json")
+        val prefsFile = File(root, "preferences.json")
+        if (!manifestFile.isFile || manifestFile.length() > 30L * 1024 * 1024 || !prefsFile.isFile || prefsFile.length() > MAX_PREFS)
+            throw IOException("Sauvegarde incomplète.")
+        fun hash(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            FileInputStream(file).use { input ->
+                val buffer = ByteArray(8192)
+                while (true) { val n=input.read(buffer); if (n<0) break; digest.update(buffer,0,n) }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        }
+        val manifest = try { JSONObject(manifestFile.readText(Charsets.UTF_8)) } catch (e: Exception) { throw IOException("Manifeste illisible.",e) }
+        if (manifest.optInt("version") != 1 || hash(prefsFile) != manifest.optString("preferencesSha256")) throw IOException("Préférences de sauvegarde altérées.")
+        val files = manifest.getJSONArray("files")
+        if (files.length() > MAX_FILES) throw IOException("Sauvegarde trop volumineuse.")
+        val data = File(root,"app_flutter").canonicalFile
+        if (!data.isDirectory || data.parentFile != root) throw IOException("Dossier sauvegardé invalide.")
+        val seen = mutableSetOf<String>()
+        for (index in 0 until files.length()) {
+            val entry = files.getJSONObject(index)
+            val path = entry.getString("path")
+            if (path.isEmpty() || path.startsWith('/') || path.contains('\\') || path.split('/').any { it.isEmpty() || it == "." || it == ".." } || !seen.add(path)) throw IOException("Chemin de sauvegarde invalide.")
+            val file = File(data,path)
+            if (file.canonicalFile != file.absoluteFile || !isWithin(file.canonicalFile,data) || !file.isFile || file.length() != entry.getLong("size") || hash(file) != entry.getString("sha256"))
+                throw IOException("Fichier de sauvegarde manquant ou altéré : $path")
         }
     }
 }

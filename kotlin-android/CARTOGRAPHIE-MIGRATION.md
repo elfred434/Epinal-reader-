@@ -20,7 +20,7 @@
 | `main.dart` | bibliothèque, recherche, tri/affichage, ouverture, menus, couverture, dernière lecture, import, export, actions et thème | bibliothèque/import/recherche rudimentaires et copies Flutter affichées après import ; actions et parité manquantes |
 | `storage.dart` | index livres, UUID, fichiers/couvertures, catégories, positions, annotations, suppression, romans en attente, édition précédente et journal de restauration | lecture d’index et copies vérifiées expérimentales ; bibliothèque native distincte, pas de migration complète ni activation |
 | `book_picker.dart` | choix d’un livre pour opérations | à porter |
-| `book_export.dart` | nom sûr et export EPUB | à porter |
+| `book_export.dart` | nom sûr et export EPUB | export SAF des livres natifs et copies Flutter, avec contrôle d’empreinte ; tests d’interface complets à ajouter |
 | `categories.dart` | créer, renommer, supprimer, affecter et filtrer les catégories | données conservées dans la copie, interface et opérations absentes |
 | `reader.dart` | lecture EPUB, CFI, progression, navigation, sélection, annotations, paramètres et interactions | lecteur minimal et lecteur EPUB.js CFI expérimental ; parité incomplète |
 | `reader_actions.dart` | menu des actions du lecteur | partiel |

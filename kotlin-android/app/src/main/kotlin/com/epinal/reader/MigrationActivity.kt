@@ -39,7 +39,7 @@ class MigrationActivity : Activity() {
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(18),dp(18),dp(18)) }
         root.addView(button("← Bibliothèque") { finish() })
         root.addView(TextView(this).apply { text="Préparation Flutter → Kotlin";textSize=22f })
-        root.addView(TextView(this).apply { text="Outils expérimentaux : les livres importés sont dans un stockage séparé, pas encore dans la bibliothèque affichée. Les positions, annotations et opérations Flutter ne sont pas encore restaurées." })
+        root.addView(TextView(this).apply { text="Outils expérimentaux : les copies importées apparaissent dans la bibliothèque, sans modifier les originaux. Certaines positions, annotations et opérations ne sont pas encore restaurées." })
         status=TextView(this).apply { setPadding(0,dp(15),0,dp(15));text="Aucune opération lancée." };root.addView(status)
         backup=button("Créer une copie de sécurité") { confirmSnapshot() };root.addView(backup)
         inspect=button("Vérifier la copie") { inspectSnapshot() };root.addView(inspect)
@@ -111,7 +111,7 @@ class MigrationActivity : Activity() {
             .setNegativeButton("Annuler",null).setPositiveButton("Importer") { _, _ ->
                 execute("Import de copies vérifiées…") {
                     val result=LegacyBookImporter.importCopies(snapshot,target)
-                    "Copies importées : ${result.imported} ; en attente : ${result.pending} ; problèmes : ${result.problems}. Import séparé, non activé dans la bibliothèque."
+                    "Copies importées : ${result.imported} ; en attente : ${result.pending} ; problèmes : ${result.problems}. Copies accessibles depuis la bibliothèque, originaux conservés."
                 }
             }.show()
     }

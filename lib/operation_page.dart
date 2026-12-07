@@ -369,9 +369,28 @@ class _OperationsPageState extends State<OperationsPage>
               error!,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
+          if (Platform.isAndroid)
+            TextButton.icon(
+              onPressed: () async {
+                try {
+                  await FlutterForegroundTask.openIgnoreBatteryOptimizationSettings();
+                } catch (_) {
+                  if (context.mounted)
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Ouvrez les paramètres de batterie Android pour Épinal.',
+                        ),
+                      ),
+                    );
+                }
+              },
+              icon: const Icon(Icons.battery_saver_outlined),
+              label: const Text('Réglages de batterie Android'),
+            ),
           const SizedBox(height: 24),
           const Text(
-            'Les téléchargements peuvent continuer en arrière-plan. Android peut les interrompre ; dans ce cas, reprenez ici. Les modifications d’un livre restent soumises à votre confirmation.',
+            'Les téléchargements peuvent continuer en arrière-plan. En cas de coupure réseau, Épinal réessaie automatiquement. Android peut les interrompre ; dans ce cas, reprenez ici. Dans les réglages de batterie, autorisez Épinal à fonctionner en arrière-plan si nécessaire. Les modifications d’un livre restent soumises à votre confirmation.',
           ),
         ],
       ),

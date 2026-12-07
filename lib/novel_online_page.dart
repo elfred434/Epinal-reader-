@@ -849,6 +849,12 @@ class _NovelDetailPageState extends State<NovelDetailPage> {
         widget.novel.slug,
         refresh: book != null && !book.onlinePending,
         cancelled: () => cancel || !mounted,
+        onWaiting: (message) {
+          if (mounted) setState(() => error = message);
+        },
+        onResumed: () {
+          if (mounted) setState(() => error = null);
+        },
         onProgress: (doneNow, totalNow) {
           if (mounted)
             setState(() {

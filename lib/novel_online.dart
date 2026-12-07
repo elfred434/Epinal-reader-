@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -7,6 +8,16 @@ import 'package:crypto/crypto.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html;
 import 'package:http/http.dart' as http;
+
+/// A transient network or server error. Downloads may safely retry it;
+/// invalid content and permanent responses remain fatal.
+class NovelTemporaryException extends FormatException {
+  const NovelTemporaryException(
+    super.message, {
+    this.retryAfter = Duration.zero,
+  });
+  final Duration retryAfter;
+}
 
 /// Read-only client for the explicitly configured NovelReader deployment.
 class NovelApi {
@@ -33,46 +44,64 @@ class NovelApi {
     Map<String, String>? query,
     bool requireFresh = false,
   }) async {
-    final uri = Uri.parse('$origin$path').replace(queryParameters: query);
-    final request = http.Request('GET', uri)..followRedirects = false;
-    request.headers['Accept'] = 'application/json';
-    final response = await _client
-        .send(request)
-        .timeout(const Duration(seconds: 25));
-    if (response.statusCode == 429) {
-      throw const FormatException(
-        'Trop de requêtes. Réessayez dans quelques instants.',
-      );
+    try {
+      final uri = Uri.parse('$origin$path').replace(queryParameters: query);
+      final request = http.Request('GET', uri)..followRedirects = false;
+      request.headers['Accept'] = 'application/json';
+      final response = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 25));
+      if (response.statusCode == 429) {
+        final seconds =
+            int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
+        throw NovelTemporaryException(
+          'Le service limite les requêtes.',
+          retryAfter: Duration(seconds: seconds.clamp(1, 300)),
+        );
+      }
+      if (response.statusCode == 408 || response.statusCode >= 500) {
+        throw NovelTemporaryException(
+          'Service temporairement indisponible (${response.statusCode}).',
+        );
+      }
+      if (response.statusCode != 200) {
+        throw FormatException(
+          'Service de romans indisponible (${response.statusCode}).',
+        );
+      }
+      if (response.headers['content-type']?.toLowerCase().contains(
+            'application/json',
+          ) !=
+          true) {
+        throw const FormatException('Réponse du service de romans illisible.');
+      }
+      final stale =
+          response.headers['x-nr-degraded'] == '1' ||
+          response.headers['x-nr-partial'] == '1';
+      if (requireFresh && stale)
+        throw const NovelTemporaryException(
+          'Données partielles ou périmées : aucun livre n’a été modifié. Réessayez plus tard.',
+        );
+      final bytes = BytesBuilder(copy: false);
+      var length = 0;
+      await for (final chunk in response.stream.timeout(
+        const Duration(seconds: 30),
+      )) {
+        length += chunk.length;
+        if (length > 8 * 1024 * 1024)
+          throw const FormatException('Réponse trop volumineuse.');
+        bytes.add(chunk);
+      }
+      return (jsonDecode(utf8.decode(bytes.takeBytes())), stale);
+    } on SocketException {
+      throw const NovelTemporaryException('Connexion réseau indisponible.');
+    } on TimeoutException {
+      throw const NovelTemporaryException('Connexion réseau trop lente.');
+    } on http.ClientException {
+      throw const NovelTemporaryException('Connexion réseau interrompue.');
+    } on IOException {
+      throw const NovelTemporaryException('Connexion réseau interrompue.');
     }
-    if (response.statusCode != 200) {
-      throw FormatException(
-        'Service de romans indisponible (${response.statusCode}).',
-      );
-    }
-    if (response.headers['content-type']?.toLowerCase().contains(
-          'application/json',
-        ) !=
-        true) {
-      throw const FormatException('Réponse du service de romans illisible.');
-    }
-    final stale =
-        response.headers['x-nr-degraded'] == '1' ||
-        response.headers['x-nr-partial'] == '1';
-    if (requireFresh && stale)
-      throw const FormatException(
-        'Données partielles ou périmées : aucun livre n’a été modifié. Réessayez plus tard.',
-      );
-    final bytes = BytesBuilder(copy: false);
-    var length = 0;
-    await for (final chunk in response.stream.timeout(
-      const Duration(seconds: 30),
-    )) {
-      length += chunk.length;
-      if (length > 8 * 1024 * 1024)
-        throw const FormatException('Réponse trop volumineuse.');
-      bytes.add(chunk);
-    }
-    return (jsonDecode(utf8.decode(bytes.takeBytes())), stale);
   }
 
   Future<Uint8List?> cover(String value) async {
@@ -439,29 +468,119 @@ class OnlineNovelDownloader {
     this.cache, {
     this.pause = Duration.zero,
     this.maxParallel = 1,
-  }) : assert(maxParallel >= 1 && maxParallel <= 16);
+    this.maxRetries = 8,
+    this.retryBase = const Duration(seconds: 2),
+    this.retryMax = const Duration(minutes: 1),
+  }) : assert(maxParallel >= 1 && maxParallel <= 16),
+       assert(maxRetries >= 0);
   final NovelApi api;
   final OnlineDownloadCache cache;
   final Duration pause;
-  final int maxParallel;
+  final int maxParallel, maxRetries;
+  final Duration retryBase, retryMax;
 
   Future<(List<OnlineChapter>, Map<num, List<String>>)> collect(
     String slug, {
     required bool refresh,
     required bool Function() cancelled,
     void Function(int done, int total)? onProgress,
+    void Function(String message)? onWaiting,
+    void Function()? onResumed,
   }) async {
-    final (items, _) = await api.chapters(slug, requireFresh: true);
+    // Shared cooldown prevents the parallel workers retrying in a burst.
+    final clock = Stopwatch()..start();
+    var blockUntil = 0, nextAllowed = 0, initialSlots = maxParallel;
+    bool waiting = false;
+    Object? failure;
+    StackTrace? failureTrace;
+    Future<void> waitUntil(int target) async {
+      while (!cancelled() &&
+          failure == null &&
+          clock.elapsedMilliseconds < target) {
+        final remaining = target - clock.elapsedMilliseconds;
+        await Future<void>.delayed(
+          Duration(milliseconds: remaining < 200 ? remaining : 200),
+        );
+      }
+      if (cancelled() || failure != null)
+        throw const FormatException(
+          'Téléchargement interrompu ; la reprise reste disponible.',
+        );
+    }
+
+    Future<void> takeSlot() async {
+      while (true) {
+        if (cancelled() || failure != null)
+          throw const FormatException(
+            'Téléchargement interrompu ; la reprise reste disponible.',
+          );
+        final now = clock.elapsedMilliseconds;
+        if (now < blockUntil) {
+          await waitUntil(blockUntil);
+          continue;
+        }
+        if (initialSlots > 0) {
+          initialSlots--;
+          if (initialSlots == 0) nextAllowed = now + pause.inMilliseconds;
+          return;
+        }
+        if (now < nextAllowed) {
+          await waitUntil(nextAllowed);
+          continue;
+        }
+        nextAllowed = now + pause.inMilliseconds;
+        return;
+      }
+    }
+
+    Future<T> retry<T>(Future<T> Function() request) async {
+      var attempts = 0;
+      while (true) {
+        await takeSlot();
+        try {
+          final result = await request();
+          if (waiting && clock.elapsedMilliseconds >= blockUntil) {
+            waiting = false;
+            onResumed?.call();
+          }
+          return result;
+        } on NovelTemporaryException catch (e) {
+          if (attempts++ >= maxRetries) rethrow;
+          final exponent = (attempts - 1).clamp(0, 16);
+          final backoff = (retryBase.inMilliseconds * (1 << exponent)).clamp(
+            0,
+            retryMax.inMilliseconds,
+          );
+          final retryAfter = e.retryAfter.inMilliseconds;
+          final delay = backoff > retryAfter ? backoff : retryAfter;
+          final until = clock.elapsedMilliseconds + delay;
+          final notify = !waiting || until > blockUntil + 1000;
+          if (until > blockUntil) blockUntil = until;
+          // After any interruption, pace all retries instead of opening another burst.
+          initialSlots = 0;
+          if (blockUntil > nextAllowed) nextAllowed = blockUntil;
+          waiting = true;
+          if (notify)
+            onWaiting?.call('${e.message} Nouvelle tentative automatique…');
+        }
+      }
+    }
+
+    final (items, _) = await retry(
+      () => api.chapters(slug, requireFresh: true),
+    );
     if (items.isEmpty)
       throw const FormatException('Aucun chapitre disponible.');
+    // The initial chapter-list request is not part of the chapter worker pool.
+    if (blockUntil == 0) {
+      initialSlots = maxParallel;
+      nextAllowed = 0;
+    }
     onProgress?.call(0, items.length);
     await cache.prepare(slug, items, refresh: refresh);
     final content = <num, List<String>>{};
     var bytes = 0;
-    var next = 0, requestTicket = 0;
-    final clock = Stopwatch()..start();
-    Object? failure;
-    StackTrace? failureTrace;
+    var next = 0;
     Future<void> worker() async {
       while (next < items.length && !cancelled() && failure == null) {
         final chapter = items[next++];
@@ -469,25 +588,8 @@ class OnlineNovelDownloader {
           var paragraphs = await cache.read(slug, chapter.number);
           if (paragraphs == null) {
             if (cancelled() || failure != null) return;
-            // Start up to maxParallel at once, then pace new requests globally
-            // to stay below the service's usual per-minute rate limit.
-            final ticket = requestTicket++;
-            final millis =
-                (ticket - maxParallel + 1).clamp(0, ticket + 1) *
-                pause.inMilliseconds;
-            while (clock.elapsedMilliseconds < millis &&
-                !cancelled() &&
-                failure == null) {
-              final remaining = millis - clock.elapsedMilliseconds;
-              await Future<void>.delayed(
-                Duration(milliseconds: remaining < 150 ? remaining : 150),
-              );
-            }
-            if (cancelled() || failure != null) return;
-            (paragraphs, _) = await api.content(
-              slug,
-              chapter.number,
-              requireFresh: true,
+            (paragraphs, _) = await retry(
+              () => api.content(slug, chapter.number, requireFresh: true),
             );
             // Keep valid in-flight responses even if another worker failed.
             await cache.save(slug, chapter.number, paragraphs);
@@ -520,7 +622,9 @@ class OnlineNovelDownloader {
         'Téléchargement interrompu ; la reprise reste disponible.',
       );
     }
-    final (latest, _) = await api.chapters(slug, requireFresh: true);
+    final (latest, _) = await retry(
+      () => api.chapters(slug, requireFresh: true),
+    );
     if (items.length != latest.length ||
         List.generate(
           items.length,

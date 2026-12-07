@@ -69,6 +69,8 @@ Future<void> runNovelJob({
   required Map<String, dynamic> job,
   required bool Function() cancelled,
   void Function(int, int)? progress,
+  void Function(String)? onWaiting,
+  void Function()? onResumed,
 }) async {
   final novel = OnlineNovel.fromJson(job);
   final cache = OnlineDownloadCache(downloads);
@@ -84,6 +86,8 @@ Future<void> runNovelJob({
     refresh: job['refresh'] == true,
     cancelled: cancelled,
     onProgress: progress,
+    onWaiting: onWaiting,
+    onResumed: onResumed,
   );
   if (cancelled()) throw const FormatException('Opération interrompue.');
   final bytes = await compute(_buildJobEpub, (novel, chapters, content));
@@ -132,6 +136,14 @@ class NovelDownloadTask extends TaskHandler {
     }
 
     try {
+      // A restart request must clear the old cache once, not on every OS restart.
+      if (job['restart'] == true) {
+        final novel = OnlineNovel.fromJson(job);
+        await OnlineDownloadCache(
+          Directory('${root.path}/novel-downloads'),
+        ).clear(novel.slug);
+        await update({'restart': false});
+      }
       await update({'state': 'running', 'message': 'Téléchargement en cours'});
       await runNovelJob(
         api: api,
@@ -139,14 +151,35 @@ class NovelDownloadTask extends TaskHandler {
         downloads: Directory('${root.path}/novel-downloads'),
         job: job,
         cancelled: () => cancelled,
-        progress: (done, total) {
-          unawaited(update({'done': done, 'total': total}));
+        onWaiting: (message) {
+          unawaited(update({'message': message}));
+          unawaited(
+            FlutterForegroundTask.updateService(
+              notificationTitle: 'Téléchargement en attente',
+              notificationText: message,
+            ),
+          );
+        },
+        onResumed: () {
+          unawaited(update({'message': 'Téléchargement en cours'}));
           unawaited(
             FlutterForegroundTask.updateService(
               notificationTitle: 'Téléchargement du roman',
-              notificationText: '$done / $total chapitres · ${job['title']}',
+              notificationText:
+                  '${job['done']} / ${job['total']} chapitres · ${job['title']}',
             ),
           );
+        },
+        progress: (done, total) {
+          unawaited(update({'done': done, 'total': total}));
+          if (job['message'] == 'Téléchargement en cours') {
+            unawaited(
+              FlutterForegroundTask.updateService(
+                notificationTitle: 'Téléchargement du roman',
+                notificationText: '$done / $total chapitres · ${job['title']}',
+              ),
+            );
+          }
         },
       );
       await pending;
@@ -215,6 +248,23 @@ class NovelDownloadTask extends TaskHandler {
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
     cancelled = true;
+    if (!isTimeout) return;
+    // Android 15 limits dataSync foreground time. Do not restart a timed-out
+    // transfer indefinitely; keep its cache and tell the user to resume later.
+    try {
+      await pending;
+      final root = await getApplicationDocumentsDirectory();
+      final store = NovelJobStore(Directory('${root.path}/novel-operations'));
+      final job = await store.read();
+      if (job != null && {'queued', 'running'}.contains(job['state'])) {
+        await store.write({
+          ...job,
+          'state': 'failed',
+          'message':
+              'Android a interrompu le service. Ouvrez Épinal pour reprendre.',
+        });
+      }
+    } catch (_) {}
   }
 
   @override
@@ -239,7 +289,8 @@ void initNovelBackground() {
     foregroundTaskOptions: ForegroundTaskOptions(
       eventAction: ForegroundTaskEventAction.nothing(),
       allowWakeLock: true,
-      allowAutoRestart: false,
+      allowWifiLock: true,
+      allowAutoRestart: true,
       stopWithTask: false,
     ),
   );

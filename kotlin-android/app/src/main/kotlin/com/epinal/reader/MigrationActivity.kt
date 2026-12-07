@@ -9,6 +9,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.epinal.core.LegacyBookImporter
 import com.epinal.core.LegacyMigrationPlanner
+import com.epinal.core.LegacyOperationRecovery
+import com.epinal.core.NovelApi
+import com.epinal.core.NovelJobStore
 import com.epinal.core.LegacySnapshot
 import com.epinal.core.TypedPreferences
 import java.io.File
@@ -21,6 +24,7 @@ class MigrationActivity : Activity() {
     private lateinit var backup:Button
     private lateinit var inspect:Button
     private lateinit var importButton:Button
+    private lateinit var recoverButton:Button
     private var busy=false
     private val snapshotParent by lazy { File(filesDir,"legacy-snapshots") }
     private val snapshot by lazy { File(snapshotParent,"flutter-snapshot-v1") }
@@ -38,9 +42,11 @@ class MigrationActivity : Activity() {
         inspect=button("Vérifier la copie") { inspectSnapshot() };root.addView(inspect)
         importButton=button("Importer des copies EPUB") { confirmImport() };root.addView(importButton)
         root.addView(button("Voir les copies importées") { startActivity(Intent(this,ImportedLegacyActivity::class.java)) })
+        recoverButton=button("Préparer l’opération Flutter") { confirmOperationRecovery() };root.addView(recoverButton)
+        root.addView(button("Voir les opérations Kotlin") { startActivity(Intent(this,OperationsActivity::class.java)) })
         setContentView(android.widget.ScrollView(this).apply { addView(root) })
     }
-    private fun enable(value:Boolean) { backup.isEnabled=value;inspect.isEnabled=value;importButton.isEnabled=value }
+    private fun enable(value:Boolean) { backup.isEnabled=value;inspect.isEnabled=value;importButton.isEnabled=value;recoverButton.isEnabled=value }
     private fun execute(label:String, action:()->String) {
         if (busy) return
         busy=true;enable(false);status.text=label
@@ -77,6 +83,17 @@ class MigrationActivity : Activity() {
                 execute("Import de copies vérifiées…") {
                     val result=LegacyBookImporter.importCopies(snapshot,target)
                     "Copies importées : ${result.imported} ; en attente : ${result.pending} ; problèmes : ${result.problems}. Import séparé, non activé dans la bibliothèque."
+                }
+            }.show()
+    }
+    private fun confirmOperationRecovery() {
+        AlertDialog.Builder(this).setTitle("Récupérer l’opération Flutter ?")
+            .setMessage("Uniquement pour un nouveau roman. Les mises à jour d’un livre existant restent dans la copie. Une connexion peut être nécessaire pour vérifier les chapitres. Aucun téléchargement ne démarre sans votre action dans Opérations.")
+            .setNegativeButton("Annuler",null).setPositiveButton("Préparer") {_,_->
+                execute("Vérification et préparation de l’opération…") {
+                    if (NovelDownloadService.active.get()) throw IllegalStateException("Un téléchargement Kotlin est en cours")
+                    val item=LegacyOperationRecovery.prepare(snapshot,File(filesDir,"native-downloads"),NovelJobStore(File(filesDir,"native-operations")),NovelApi())
+                    "Opération préparée : ${item.novel.title}. Ouvrez Opérations Kotlin pour la reprendre ou finaliser le résultat. Les données Flutter restent intactes."
                 }
             }.show()
     }

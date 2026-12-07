@@ -17,7 +17,7 @@ class LegacyMigrationPlanTest {
             val snapshot=LegacySnapshot.create(source,prefs,root.resolve("backup"))
             val plan=LegacyMigrationPlanner.inspect(snapshot)
             assertEquals(listOf(LegacyBookStatus.READY,LegacyBookStatus.UNSUPPORTED,LegacyBookStatus.MISSING_FILE,LegacyBookStatus.PENDING_ONLINE),plan.books.map { it.status })
-            assertFalse(plan.canMigrateAll)
+            assertFalse(plan.allFilesAccountedFor)
             assertEquals("Titre modifié",plan.books[0].book.title)
             assertEquals("epubcfi(/6/2)",plan.books[0].book.cfi)
             assertTrue(plan.books[0].book.originalJson.contains("unknown"))

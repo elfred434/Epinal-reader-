@@ -7,7 +7,7 @@ import java.io.IOException
 enum class LegacyBookStatus { READY, PENDING_ONLINE, MISSING_FILE, UNSUPPORTED }
 data class LegacyBookPlan(val book: LegacyBook, val status: LegacyBookStatus, val detail: String?)
 data class LegacyMigrationPlan(val books: List<LegacyBookPlan>, val preferenceCount: Int) {
-    val canMigrateAll: Boolean get() = books.all { it.status == LegacyBookStatus.READY || it.status == LegacyBookStatus.PENDING_ONLINE }
+    val allFilesAccountedFor: Boolean get() = books.all { it.status == LegacyBookStatus.READY || it.status == LegacyBookStatus.PENDING_ONLINE }
 }
 
 /** Read-only preflight against a verified copy; does not alter either library. */

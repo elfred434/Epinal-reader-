@@ -1,0 +1,70 @@
+package com.epinal.core
+
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.test.*
+
+class NativeLibraryTest {
+    private val novel = Novel("roman", "Roman & titre", "Auteur", "", 2)
+    private val chapters = listOf(Chapter("1", "Un"), Chapter("2", "Deux"))
+    private fun sample(): ByteArray = EpubBuilder.build(novel, CollectedNovel(chapters, mapOf("1" to listOf("Texte"), "2" to listOf("Suite"))))
+    private fun unsafeArchive(entry: String, container: String = "invalid"): ByteArray {
+        val out=ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            listOf("mimetype" to "application/epub+zip", "META-INF/container.xml" to container, entry to "X").forEach { (name, data) ->
+                zip.putNextEntry(ZipEntry(name)); zip.write(data.toByteArray()); zip.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+    @Test fun `imports epub once and keeps source intact`() {
+        val root=Files.createTempDirectory("epinal-native-library").toFile()
+        try {
+            val store=NativeLibrary(root)
+            val bytes=sample()
+            val imported=store.import(ByteArrayInputStream(bytes))
+            assertEquals("Roman & titre",imported.title)
+            assertEquals("Auteur",imported.author)
+            assertContentEquals(bytes,store.file(imported).readBytes())
+            assertEquals(imported,store.import(ByteArrayInputStream(bytes)))
+            assertEquals(listOf(imported),store.books())
+            val metadata=EpubArchive(store.file(imported)).metadata()
+            assertEquals(listOf("OEBPS/chapter-1.xhtml","OEBPS/chapter-2.xhtml"),metadata.sections.map {it.path})
+            assertTrue(EpubArchive(store.file(imported)).resource(metadata.sections.first().path).toString(Charsets.UTF_8).contains("Texte"))
+        } finally {root.deleteRecursively()}
+    }
+    @Test fun `rejects unsafe zip paths without damaging library`() {
+        val root=Files.createTempDirectory("epinal-native-bad-zip").toFile()
+        try {
+            val store=NativeLibrary(root)
+            val good=store.import(ByteArrayInputStream(sample()))
+            val before=store.file(good).readBytes()
+            assertFailsWith<EpubException> {store.import(ByteArrayInputStream(unsafeArchive("../escape")))}
+            assertContentEquals(before,store.file(good).readBytes())
+            assertEquals(listOf(good),store.books())
+            assertFalse(root.parentFile.resolve("escape").exists())
+        } finally {root.deleteRecursively()}
+    }
+    @Test fun `rejects external entities`() {
+        val root=Files.createTempDirectory("epinal-native-xxe").toFile()
+        try {
+            val xml="""<?xml version="1.0"?><!DOCTYPE x [<!ENTITY leak SYSTEM "file:///etc/passwd">]><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="&leak;"/></rootfiles></container>"""
+            val file=root.resolve("bad.epub");file.writeBytes(unsafeArchive("OEBPS/book.opf",xml))
+            assertFailsWith<EpubException> { EpubArchive(file).metadata() }
+        } finally {root.deleteRecursively()}
+    }
+    @Test fun `opens original representative epub fixture`() {
+        val root=Files.createTempDirectory("epinal-native-fixture").toFile()
+        try {
+            val bytes=javaClass.classLoader!!.getResourceAsStream("fixtures/with_cover.epub")!!.readBytes()
+            val book=NativeLibrary(root).import(ByteArrayInputStream(bytes))
+            assertTrue(book.title.isNotBlank())
+            assertTrue(EpubArchive(NativeLibrary(root).file(book)).metadata().sections.isNotEmpty())
+        } finally {root.deleteRecursively()}
+    }
+
+}

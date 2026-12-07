@@ -16,14 +16,17 @@ class NovelJobStore(private val root: File) {
         if (statusFile.length() > 100_000) throw IOException("État de téléchargement trop volumineux.")
         return JSONObject(statusFile.readText(Charsets.UTF_8))
     }
-    fun create(novel: Novel, refresh: Boolean = false) = synchronized(lock) {
+    fun create(novel: Novel, refresh: Boolean = false, legacyOrigin: String? = null) = synchronized(lock) {
+        if (legacyOrigin != null && !Regex("^[a-f0-9]{64}$").matches(legacyOrigin)) throw IOException("Identifiant de migration invalide.")
         NovelApi.validSlug(novel.slug)
         val old = read()
         if (old != null) throw IOException("Une opération existe déjà ; elle doit être finalisée ou retirée.")
         if (resultFile.exists()) throw IOException("Un résultat existe déjà ; aucun fichier écrasé.")
-        write(JSONObject().put("state", "queued").put("slug", novel.slug).put("title", novel.title)
+        val item=JSONObject().put("state", "queued").put("slug", novel.slug).put("title", novel.title)
             .put("author", novel.author).put("description", novel.description).put("chapterCount", novel.chapterCount)
-            .put("coverImageUrl", novel.coverUrl).put("refresh", refresh).put("done", 0).put("total", 0))
+            .put("coverImageUrl", novel.coverUrl).put("refresh", refresh).put("done", 0).put("total", 0)
+        if (legacyOrigin != null) item.put("legacyOrigin",legacyOrigin)
+        write(item)
     }
     /** A run token prevents late callbacks from a previous worker changing a new run. */
     fun startRun(): Pair<String, JSONObject>? = synchronized(lock) {

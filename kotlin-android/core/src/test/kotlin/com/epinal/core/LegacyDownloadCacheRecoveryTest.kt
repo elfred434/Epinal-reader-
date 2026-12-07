@@ -22,8 +22,11 @@ class LegacyDownloadCacheRecoveryTest {
             val cache=DownloadCache(destination);cache.prepare("roman",chapters,false)
             assertEquals(listOf("Texte sauvegardé"),cache.read("roman",chapters[0]));assertNull(cache.read("roman",chapters[1]))
             assertEquals("[\"Texte sauvegardé\"]",old.resolve("1.json").readText())
-            assertFails {LegacyDownloadCacheRecovery.recover(snapshot,"roman",chapters,false,destination)}
+            assertEquals(1,LegacyDownloadCacheRecovery.recover(snapshot,"roman",chapters,false,destination))
             assertEquals(listOf("Texte sauvegardé"),cache.read("roman",chapters[0]))
+            cache.save("roman",chapters[0],listOf("autre"))
+            assertFails {LegacyDownloadCacheRecovery.recover(snapshot,"roman",chapters,false,destination)}
+            assertEquals(listOf("autre"),cache.read("roman",chapters[0]))
         } finally {root.deleteRecursively()}
     }
     @Test fun `changed list is rejected before any cache is installed`() {

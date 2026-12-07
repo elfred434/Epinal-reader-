@@ -11,7 +11,7 @@ Ce projet Android est distinct de l’application Flutter stable. Il est **incom
 - Service Android natif prototype avec notification, reprise et fichier de résultat privé ; raccordé à l’interface expérimentale pour les nouveaux livres ; il n’est pas encore validé sur appareil. Une seule opération est prise en charge.
 - Construction d’un EPUB en mémoire avec assainissement des chapitres ; aucune édition n’est appliquée à la bibliothèque. La compatibilité complète avec les EPUB créés par Flutter et le lecteur reste à valider.
 - Finalisation manuelle d’un nouveau livre téléchargé, avec reprise en cas d’interruption et vérification d’un doublon : non validée sur appareil.
-- Copie de sécurité expérimentale des fichiers Flutter et des préférences typées, avec vérification et sans écrasement : non raccordée à l’interface et ne constitue pas une migration.
+- Copie de sécurité expérimentale des fichiers Flutter et des préférences typées, avec vérification et sans écrasement ; diagnostic des EPUB manquants, en attente ou non pris en charge. Ces éléments ne sont pas raccordés à l’interface et ne constituent pas une migration.
 - Tests JVM du code natif ; workflow de compilation du prototype isolé.
 
 ## Non implémenté ou non validé

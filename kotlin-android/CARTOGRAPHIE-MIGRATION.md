@@ -38,8 +38,8 @@
 | `novel_online_page.dart` | catalogue/recherche/filtres, favoris, détails, lecture de chapitre, historique, sauvegardes, livres en attente | catalogue simplifié ; la majorité des parcours reste à porter |
 | `novel_progress.dart` | chapitres lus, catégories/favoris, liste sauvegardée, historique, export/import de métadonnées | données sauvegardées brutes uniquement ; comportements absents |
 | `novel_text_export.dart` | export texte et lecture de chapitre local | à porter |
-| `background_download.dart` | journal de tâche, exécution en arrière-plan, notification, cache, reprise et résultat | service prototype ; récupération d’un nouveau roman synthétique testée, mises à jour et cas réels manquants |
-| `operation_page.dart` | suivi, reprise, annulation, finalisation, confirmation d’édition | suivi/finalisation nouveaux livres expérimentaux ; autres cas manquants |
+| `background_download.dart` | journal de tâche, exécution en arrière-plan, notification, cache, reprise et résultat | service prototype ; récupération synthétique d’un nouveau roman et d’un roman Flutter en attente ; mises à jour de livres existants et cas réels manquants |
+| `operation_page.dart` | suivi, reprise, annulation, finalisation, confirmation d’édition | suivi/finalisation expérimentaux pour nouveaux livres et romans Flutter en attente ; autres cas manquants |
 | `update.dart` | canal test/stable, contrôle versions, URL et SHA-256, téléchargement et installation | sélection et validation des métadonnées du canal test en Kotlin ; téléchargement, signature de l’APK et installation restent à porter |
 
 ## Données persistantes et invariants

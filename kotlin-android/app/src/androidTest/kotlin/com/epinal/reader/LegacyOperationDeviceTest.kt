@@ -42,4 +42,28 @@ class LegacyOperationDeviceTest {
             assertEquals("queued",store.read()!!.getString("state"))
         } finally {root.deleteRecursively()}
     }
+    @Test fun pendingBookRetainsIdentityAfterReadyResultIsRecovered() {
+        val ctx=ApplicationProvider.getApplicationContext<Context>()
+        val root=File(ctx.cacheDir,"pending-fixture-${UUID.randomUUID()}")
+        try {
+            val source=File(root,"flutter");val operations=File(source,"novel-operations");assertTrue(operations.mkdirs())
+            val novel=Novel("roman","Roman","Auteur","",1)
+            val chapters=listOf(Chapter("1","Un"))
+            val bytes=EpubBuilder.build(novel,CollectedNovel(chapters,mapOf("1" to listOf("Texte"))))
+            File(operations,"result.epub").writeBytes(bytes)
+            File(operations,"status.json").writeText(JSONObject().put("slug","roman").put("title","Roman").put("state","ready").put("refresh",false).put("restart",false).put("bookId","legacy-pending").toString())
+            val index=org.json.JSONArray().put(JSONObject().put("id","legacy-pending").put("title","Roman original").put("onlineSlug","roman").put("onlinePending",true)).toString()
+            val snapshot=LegacySnapshot.create(source,TypedPreferences.encode(mapOf("flutter.library.v2" to index)),File(root,"snapshot"))
+            val target=File(root,"target");LegacyBookImporter.importCopies(snapshot,target)
+            val store=NovelJobStore(File(root,"job"))
+            val noNetwork=object:NovelSource {override fun chapters(slug:String):List<Chapter> = error("network");override fun content(slug:String,chapter:Chapter):List<String> = error("network")}
+            LegacyOperationRecovery.prepare(snapshot,File(root,"cache"),store,noNetwork)
+            val native=LegacyPendingMaterialization.finish(snapshot,target,store)
+            val entry=LegacyImportedIndex.read(snapshot,target).single()
+            assertEquals("legacy-pending",entry.book.id);assertEquals("Roman original",entry.book.title)
+            assertEquals("pending_imported",entry.status);assertEquals(native.id,entry.nativeId)
+            assertArrayEquals(bytes,File(operations,"result.epub").readBytes());assertFalse(File(source,"books/legacy-pending.epub").exists())
+            assertNull(store.read())
+        } finally {root.deleteRecursively()}
+    }
 }

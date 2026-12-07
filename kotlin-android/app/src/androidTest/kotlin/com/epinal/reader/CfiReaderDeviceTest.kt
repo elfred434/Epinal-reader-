@@ -41,11 +41,29 @@ class CfiReaderDeviceTest {
         try {
             val books=File(source,"books");assertTrue(books.mkdirs())
             val chapters=listOf(Chapter("1","Premier"),Chapter("2","Deuxième"))
-            val bytes=EpubBuilder.build(Novel("roman","Roman test","Auteur","",2),CollectedNovel(chapters,mapOf("1" to listOf("Texte du premier chapitre"),"2" to listOf("Le second chapitre particulier"))))
+            val originalBytes=EpubBuilder.build(Novel("roman","Roman test","Auteur","",2),CollectedNovel(chapters,mapOf("1" to listOf("Texte du premier chapitre"),"2" to listOf("Le second chapitre particulier"))))
+            // A deliberately scripted EPUB must not be able to execute its own code.
+            val rewritten=java.io.ByteArrayOutputStream()
+            java.util.zip.ZipInputStream(originalBytes.inputStream()).use { input ->
+                java.util.zip.ZipOutputStream(rewritten).use { output ->
+                    while(true) {
+                        val e=input.nextEntry ?: break
+                        output.putNextEntry(java.util.zip.ZipEntry(e.name))
+                        if(e.name == "OEBPS/chapter-2.xhtml") {
+                            val html=input.readBytes().toString(Charsets.UTF_8).replace("</body>","<script>window.top.__epinalAttack = true;</script></body>")
+                            output.write(html.toByteArray(Charsets.UTF_8))
+                        } else input.copyTo(output)
+                        output.closeEntry();input.closeEntry()
+                    }
+                }
+            }
+            val bytes=rewritten.toByteArray()
             val original=File(books,"$id.epub");original.writeBytes(bytes)
             val initial="epubcfi(/6/4!/4/4/1:2)"
             val index="""[{"id":"$id","title":"Roman test","cfi":"$initial","progress":0.5}]"""
-            val saved=TypedPreferences.encode(mapOf("flutter.library.v2" to index))
+            val highlight="epubcfi(/6/4!/4/4,/1:0,/1:6)"
+            val highlights=org.json.JSONArray().put(org.json.JSONObject().put("cfi",highlight).put("text","Le sec").put("note","Une note originale")).toString()
+            val saved=TypedPreferences.encode(mapOf("flutter.library.v2" to index,"flutter.highlights.$id" to highlights))
             val snapshot=LegacySnapshot.create(source,saved,snapshots)
             val result=LegacyBookImporter.importCopies(snapshot,target)
             val record=File(target,"records/$id.json").readText()
@@ -65,10 +83,13 @@ class CfiReaderDeviceTest {
                 val latch=CountDownLatch(1);var result=""
                 scenario.onActivity { activity ->
                     val web=views(activity.window.decorView).filterIsInstance<WebView>().single()
-                    web.evaluateJavascript("Array.from(document.querySelectorAll('iframe')).map(x=>{try{return x.contentDocument.body.innerText}catch(e){return ''}}).join(' | ')") { value -> result=value ?: "";latch.countDown() }
+                    web.evaluateJavascript("({text:Array.from(document.querySelectorAll('iframe')).map(x=>{try{return x.contentDocument.body.innerText}catch(e){return ''}}).join(' | '), highlights:document.querySelectorAll('[ref=hl]').length, attack:!!window.__epinalAttack})") { value -> result=value ?: "";latch.countDown() }
                 }
                 assertTrue("WebView sans réponse",latch.await(20,TimeUnit.SECONDS))
-                assertTrue("Le deuxième chapitre n’est pas affiché : $result",result.contains("second chapitre particulier",ignoreCase=true))
+                val report=org.json.JSONObject(result)
+                assertTrue("Le deuxième chapitre n’est pas affiché : $result",report.getString("text").contains("second chapitre particulier",ignoreCase=true))
+                assertTrue("Le surlignage d’origine n’a pas été restauré : $result",report.getInt("highlights")>0)
+                assertFalse("Un script contenu dans le livre a pu s’exécuter",report.getBoolean("attack"))
             }
             assertArrayEquals(bytes,original.readBytes())
             assertEquals(initial,(com.epinal.core.TypedPreferences.decode(snapshot.resolve("preferences.json").readText())["flutter.library.v2"] as String).let { org.json.JSONArray(it).getJSONObject(0).getString("cfi") })

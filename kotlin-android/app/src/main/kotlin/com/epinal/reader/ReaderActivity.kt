@@ -18,6 +18,7 @@ import com.epinal.core.EpubArchive
 import com.epinal.core.EpubMetadata
 import com.epinal.core.NativeBook
 import com.epinal.core.NativeLibrary
+import com.epinal.core.LegacyImportedIndex
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.Locale
@@ -27,6 +28,7 @@ import java.util.concurrent.Executors
 class ReaderActivity : Activity() {
     private val io=Executors.newSingleThreadExecutor()
     private var book: NativeBook?=null
+    private var positionKey: String?=null
     private var archive: EpubArchive?=null
     private var meta: EpubMetadata?=null
     private var chapter=0
@@ -42,17 +44,26 @@ class ReaderActivity : Activity() {
         val loading=TextView(this).apply { text="Ouverture du livre…"; textSize=20f; setPadding(dp(20),dp(30),dp(20),0) }
         setContentView(loading)
         val id=intent.getStringExtra("bookId")
-        if (id == null || !Regex("^[a-f0-9]{64}$").matches(id)) { toast("Livre invalide."); finish(); return }
+        val legacyId=intent.getStringExtra("legacyId")
+        if (legacyId != null && !Regex("^[A-Za-z0-9-]{1,128}$").matches(legacyId)) { toast("Livre invalide."); finish(); return }
+        if (legacyId == null && (id == null || !Regex("^[a-f0-9]{64}$").matches(id))) { toast("Livre invalide."); finish(); return }
         io.execute {
             try {
-                val library=NativeLibrary(File(filesDir,"native-library"))
-                val b=library.books().firstOrNull {it.id==id} ?: throw IllegalStateException("Livre introuvable.")
+                val target=File(filesDir,"legacy-import")
+                val nativeId = if (legacyId == null) id!! else {
+                    LegacyImportedIndex.read(File(filesDir,"legacy-snapshots/flutter-snapshot-v1"),target)
+                        .firstOrNull { it.book.id == legacyId }?.nativeId ?: throw IllegalStateException("Copie non disponible.")
+                }
+                val library=NativeLibrary(if (legacyId == null) File(filesDir,"native-library") else File(target,"native-library"))
+                val b=library.books().firstOrNull {it.id==nativeId} ?: throw IllegalStateException("Livre introuvable.")
                 val epub=EpubArchive(library.file(b)); val parsed=epub.metadata()
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     book=b; archive=epub; meta=parsed
-                    chapter=pref.getInt("$id.chapter",0).coerceIn(0,parsed.sections.lastIndex)
-                    pendingY=pref.getInt("$id.scroll",0).coerceAtLeast(0)
+                    val key=if (legacyId == null) nativeId else "legacy-$legacyId"
+                    positionKey=key
+                    chapter=pref.getInt("$key.chapter",0).coerceIn(0,parsed.sections.lastIndex)
+                    pendingY=pref.getInt("$key.scroll",0).coerceAtLeast(0)
                     showReader(); loadChapter()
                 }
             } catch(e:Exception) {runOnUiThread {toast("Ouverture impossible : ${e.message}"); finish()}}
@@ -100,8 +111,8 @@ class ReaderActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Sommaire des sections").setItems(labels) { _, index -> go(index) }.setNegativeButton("Fermer",null).show()
     }
     private fun savePosition(scroll:Int=web?.scrollY ?: 0) {
-        val id=book?.id ?: return
-        pref.edit().putInt("$id.chapter",chapter).putInt("$id.scroll",scroll.coerceAtLeast(0)).apply()
+        val key=positionKey ?: return
+        pref.edit().putInt("$key.chapter",chapter).putInt("$key.scroll",scroll.coerceAtLeast(0)).apply()
     }
     override fun onPause() { if (!pageLoading) savePosition(); super.onPause() }
     override fun onDestroy() { web?.stopLoading(); web?.destroy(); web=null; io.shutdown(); super.onDestroy() }

@@ -49,6 +49,7 @@ class MainActivity : Activity() {
         root.addView(button("Suivre les opérations") { startActivity(Intent(this, OperationsActivity::class.java)) })
         if (getSharedPreferences("FlutterSharedPreferences",MODE_PRIVATE).contains("flutter.library.v2")) {
             root.addView(button("Préparer la migration Flutter") { startActivity(Intent(this, MigrationActivity::class.java)) })
+            if (File(filesDir,"legacy-import/migration.json").isFile) root.addView(button("Voir les copies Flutter") { startActivity(Intent(this, ImportedLegacyActivity::class.java)) })
         }
         val search=EditText(this).apply { hint="Rechercher un livre"; setSingleLine(true); setText(query); setPadding(dp(20),0,dp(20),0) }
         search.addTextChangedListener(object : TextWatcher {

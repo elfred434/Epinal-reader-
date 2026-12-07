@@ -2,6 +2,7 @@ package com.epinal.reader
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
 import android.widget.LinearLayout
@@ -36,6 +37,7 @@ class MigrationActivity : Activity() {
         backup=button("Créer une copie de sécurité") { confirmSnapshot() };root.addView(backup)
         inspect=button("Vérifier la copie") { inspectSnapshot() };root.addView(inspect)
         importButton=button("Importer des copies EPUB") { confirmImport() };root.addView(importButton)
+        root.addView(button("Voir les copies importées") { startActivity(Intent(this,ImportedLegacyActivity::class.java)) })
         setContentView(android.widget.ScrollView(this).apply { addView(root) })
     }
     private fun enable(value:Boolean) { backup.isEnabled=value;inspect.isEnabled=value;importButton.isEnabled=value }

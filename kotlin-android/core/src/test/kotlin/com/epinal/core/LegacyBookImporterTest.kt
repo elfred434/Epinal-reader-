@@ -28,6 +28,12 @@ class LegacyBookImporterTest {
             assertEquals("annotations originales",TypedPreferences.decode(snapshot.resolve("preferences.json").readText())["flutter.highlights.one"])
             assertContentEquals(data,books.resolve("one.epub").readBytes())
             assertEquals(1,NativeLibrary(target.resolve("native-library")).books().size)
+            val listed=LegacyImportedIndex.read(snapshot,target)
+            assertEquals(4,listed.size)
+            assertEquals("Titre original",listed[0].book.title)
+            assertEquals("annotations originales",listed[0].highlights)
+            assertEquals(listed[0].nativeId,listed[1].nativeId)
+            assertEquals("pending",listed[2].status)
             assertEquals(result,LegacyBookImporter.importCopies(snapshot,target))
         } finally {root.deleteRecursively()}
     }

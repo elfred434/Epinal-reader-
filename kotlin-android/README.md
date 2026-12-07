@@ -7,14 +7,15 @@ Ce projet Android est distinct de l’application Flutter stable. Il est **incom
 - Projet Android sans Flutter, interface de contrôle native Kotlin volontairement minimale et en lecture seule.
 - Lecture prudente de l’index `library.v2` de l’application Flutter (identifiants, titre, catégories, position CFI et métadonnées de romans). Les champs inconnus restent conservés dans leur JSON ; aucun fichier de l’utilisateur n’est modifié.
 - Client Novel Readers HTTPS à origine fixe, validation des identifiants, limites de réponses, refus des données partielles et gestion des erreurs temporaires.
-- Moteur de collecte parallèle (12 chapitres maximum), limitation de cadence, nouvelles tentatives et cache atomique séparé du cache Flutter. Aucune édition EPUB n’est appliquée à la bibliothèque.
+- Moteur de collecte parallèle (12 chapitres maximum), limitation de cadence, nouvelles tentatives et cache atomique séparé du cache Flutter.
+- Construction d’un EPUB en mémoire avec assainissement des chapitres ; aucune édition n’est appliquée à la bibliothèque. La compatibilité complète avec les EPUB créés par Flutter et le lecteur reste à valider.
 - Tests JVM du code natif ; workflow de compilation du prototype isolé.
 
 ## Non implémenté ou non validé
 
 - Lecteur EPUB natif, couverture, import/export, recherche et navigation, tous les modes, signets, notes et surlignages.
 - Conversion ou restitution des positions et annotations EPUB.js/CFI ; elles restent **préservées brutes** et ne sont pas encore exploitables.
-- Écrans de catalogue complet, lecture en ligne, suivi de téléchargement, service Android, notifications, génération EPUB, comparaison et confirmation des mises à jour, paramètres et mises à jour de l’application.
+- Écrans de catalogue complet, lecture en ligne, suivi de téléchargement, service Android, notifications, intégration de la génération EPUB, comparaison et confirmation des mises à jour, paramètres et mises à jour de l’application.
 - Migration réelle des données Flutter, tests de mise à jour sur appareil, signature stable et publication. Ne jamais écrire ni effacer les données originales avant validation complète.
 
 La version stable actuelle reste indépendante. Le remplacement exige la parité fonctionnelle, une migration testée sur des copies réelles, l’identifiant et la signature de l’application principale et des tests sur appareils. Les bibliothèques de la préversion isolée et de l’application stable ne sont pas partagées.

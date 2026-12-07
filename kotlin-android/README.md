@@ -10,6 +10,8 @@ Ce projet Android est distinct de l’application Flutter stable. Il est **incom
 - Moteur de collecte parallèle (12 chapitres maximum), limitation de cadence, nouvelles tentatives et cache atomique séparé du cache Flutter.
 - Service Android natif prototype avec notification, reprise et fichier de résultat privé ; il n’est pas encore raccordé à l’interface ni validé sur appareil. Le catalogue ne lance aucun téléchargement.
 - Construction d’un EPUB en mémoire avec assainissement des chapitres ; aucune édition n’est appliquée à la bibliothèque. La compatibilité complète avec les EPUB créés par Flutter et le lecteur reste à valider.
+- Cœur de finalisation d’un résultat téléchargé, avec reprise en cas d’interruption et vérification d’un doublon : non raccordé à l’interface ni validé sur appareil.
+- Copie de sécurité expérimentale des fichiers Flutter et des préférences typées, avec vérification et sans écrasement : non raccordée à l’interface et ne constitue pas une migration.
 - Tests JVM du code natif ; workflow de compilation du prototype isolé.
 
 ## Non implémenté ou non validé

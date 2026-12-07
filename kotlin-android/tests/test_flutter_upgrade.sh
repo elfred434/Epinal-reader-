@@ -39,6 +39,45 @@ root=ET.parse(sys.argv[1]).getroot()
 texts='\n'.join(e.get('text','') for e in root.iter())
 assert 'Préparer la migration Flutter' in texts, 'Le prototype ne détecte pas les données Flutter après mise à jour : '+texts
 PY
+# Exercise the real migration UI against the retained data.
+python3 - <<'PY'
+import re,subprocess,time,xml.etree.ElementTree as ET
+
+def adb(*args): return subprocess.run(['adb',*args],check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE).stdout
+
+def find(text,contains=False,seconds=35):
+    deadline=time.monotonic()+seconds
+    last=''
+    while time.monotonic()<deadline:
+        try:
+            adb('shell','uiautomator','dump','/sdcard/epinal-ui.xml')
+            root=ET.fromstring(adb('exec-out','cat','/sdcard/epinal-ui.xml'))
+            last=' | '.join(x.get('text','') for x in root.iter())
+            for node in root.iter():
+                value=node.get('text','')
+                matches=text.casefold() in value.casefold() if contains else text.casefold()==value.casefold()
+                if matches:
+                    bounds=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',node.get('bounds',''))
+                    if bounds: return tuple(map(int,bounds.groups()))
+        except (subprocess.CalledProcessError,ET.ParseError): pass
+        time.sleep(1)
+    raise AssertionError(f'Bouton ou état absent : {text} ; écran : {last}')
+
+def tap(text):
+    x1,y1,x2,y2=find(text)
+    adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
+
+tap('Préparer la migration Flutter')
+tap('Créer une copie de sécurité')
+tap('Créer')
+find('Copie vérifiée créée',contains=True)
+tap('Importer des copies EPUB')
+tap('Importer')
+find('Copies importées : 1',contains=True)
+tap('Voir les copies importées')
+find('Livre conservé')
+print('Copie Flutter créée et livre importé par les écrans Android.')
+PY
 [[ "$old_file" == "$(adb shell sha256sum "$data/app_flutter/books/upgrade-fixture.epub" | awk '{print $1}')" ]]
 [[ "$old_prefs" == "$(adb shell sha256sum "$data/shared_prefs/FlutterSharedPreferences.xml" | awk '{print $1}')" ]]
 echo 'Mise à jour Flutter v6 → Kotlin acceptée ; EPUB et préférences inchangés et détectés.'

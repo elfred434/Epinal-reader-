@@ -21,7 +21,7 @@ class LegacyDownloadCacheRecoveryTest {
             assertEquals(1,LegacyDownloadCacheRecovery.recover(snapshot,"roman",chapters,false,destination))
             val cache=DownloadCache(destination);cache.prepare("roman",chapters,false)
             assertEquals(listOf("Texte sauvegardé"),cache.read("roman",chapters[0]));assertNull(cache.read("roman",chapters[1]))
-            assertEquals("""["Texte sauvegardé"]"",old.resolve("1.json").readText())
+            assertEquals("[\"Texte sauvegardé\"]",old.resolve("1.json").readText())
             assertFails {LegacyDownloadCacheRecovery.recover(snapshot,"roman",chapters,false,destination)}
             assertEquals(listOf("Texte sauvegardé"),cache.read("roman",chapters[0]))
         } finally {root.deleteRecursively()}
@@ -35,7 +35,7 @@ class LegacyDownloadCacheRecoveryTest {
             val snapshot=LegacySnapshot.create(source,TypedPreferences.encode(emptyMap<String,Any>()),root.resolve("backup"))
             val destination=root.resolve("native-cache")
             assertFails {LegacyDownloadCacheRecovery.recover(snapshot,"roman",listOf(Chapter("1","Un")),false,destination)}
-            assertFalse(destination.resolve("roman").exists());assertEquals("""["source"]"",old.resolve("1.json").readText())
+            assertFalse(destination.resolve("roman").exists());assertEquals("[\"source\"]",old.resolve("1.json").readText())
         } finally {root.deleteRecursively()}
     }
 }

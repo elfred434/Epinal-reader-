@@ -1,0 +1,84 @@
+package com.epinal.core
+
+import org.junit.Test
+import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.*
+
+class NovelCoreTest {
+    private fun response(code: Int, json: String = "", headers: Map<String,String> = emptyMap()) = ApiResponse(code,"application/json",headers,json.toByteArray())
+    @Test fun `rejects invalid slugs and duplicate decimal chapters`() {
+        assertFailsWith<InvalidNovelException> { NovelApi.validSlug("../roman") }
+        val transport = HttpTransport { _, _ -> response(200,"""[{"chapterNumber":1.0,"title":"Un"},{"chapterNumber":1,"title":"Doublon"}]""") }
+        assertFailsWith<InvalidNovelException> { NovelApi(transport).chapters("roman") }
+    }
+    @Test fun `rejects stale and respects server retry hint`() {
+        val stale = NovelApi(HttpTransport { _, _ -> response(200,"[]",mapOf("x-nr-partial" to "1")) })
+        assertFailsWith<TemporaryNetworkException> { stale.chapters("roman") }
+        val limited = NovelApi(HttpTransport { _, _ -> response(429,headers=mapOf("retry-after" to "2")) })
+        assertEquals(2000L,assertFailsWith<TemporaryNetworkException> { limited.chapters("roman") }.retryAfterMillis)
+    }
+    @Test fun `downloads twelve chapters concurrently and retains order`() {
+        val root = Files.createTempDirectory("epinal-kotlin-dl").toFile()
+        val arrived = CountDownLatch(12)
+        val release = CountDownLatch(1)
+        val active = AtomicInteger()
+        val maximum = AtomicInteger()
+        val chapters = (1..24).map { Chapter(it.toString(),"Chapitre $it") }
+        val api = object : NovelSource {
+            override fun chapters(slug: String) = chapters
+            override fun content(slug: String, chapter: Chapter): List<String> {
+                val current = active.incrementAndGet()
+                maximum.updateAndGet { maxOf(it,current) }
+                arrived.countDown()
+                try { assertTrue(release.await(5,TimeUnit.SECONDS)); return listOf("Texte ${chapter.number}") }
+                finally { active.decrementAndGet() }
+            }
+        }
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val job = executor.submit<CollectedNovel> { NovelDownloader(api,DownloadCache(root),intervalMillis=0).collect("roman",false) { false } }
+            assertTrue(arrived.await(5,TimeUnit.SECONDS),"Moins de douze requêtes simultanées")
+            assertEquals(12,maximum.get())
+            release.countDown()
+            val collected = job.get(5,TimeUnit.SECONDS)
+            assertEquals(chapters,collected.chapters)
+            assertEquals(24,collected.content.size)
+        } finally { release.countDown(); executor.shutdownNow(); root.deleteRecursively() }
+    }
+    @Test fun `automatic retry and cache resume do not redownload verified content`() {
+        val root = Files.createTempDirectory("epinal-kotlin-retry").toFile()
+        val calls = AtomicInteger()
+        val chapters = listOf(Chapter("1","Un"),Chapter("2","Deux"))
+        val api = object:NovelSource {
+            override fun chapters(slug: String) = chapters
+            override fun content(slug: String, chapter: Chapter): List<String> {
+                if (calls.incrementAndGet()==1) throw TemporaryNetworkException("Connexion interrompue")
+                return listOf("Texte ${chapter.number}")
+            }
+        }
+        try {
+            var waits=0
+            val downloader = NovelDownloader(api,DownloadCache(root),parallel=2,intervalMillis=0,retryBaseMillis=1,onWaiting={waits++})
+            assertEquals(2,downloader.collect("roman",false){false}.content.size)
+            assertTrue(waits>0)
+            val firstCalls = calls.get()
+            assertEquals(2,downloader.collect("roman",false){false}.content.size)
+            assertEquals(firstCalls,calls.get())
+        } finally {root.deleteRecursively()}
+    }
+    @Test fun `changed manifest is refused without clearing cache`() {
+        val root=Files.createTempDirectory("epinal-kotlin-manifest").toFile()
+        try {
+            val cache=DownloadCache(root)
+            val one=listOf(Chapter("1","Un"))
+            cache.prepare("roman",one,false)
+            cache.save("roman",one[0],listOf("Texte conservé"))
+            assertFailsWith<InvalidNovelException> {cache.prepare("roman",one+Chapter("2","Deux"),false)}
+            assertEquals(listOf("Texte conservé"),cache.read("roman",one[0]))
+        } finally {root.deleteRecursively()}
+    }
+}

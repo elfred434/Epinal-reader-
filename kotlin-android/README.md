@@ -1,0 +1,31 @@
+# Épinal Kotlin — réécriture en cours
+
+Ce projet Android est distinct de l’application Flutter stable. Il est **incomplet** et ne doit pas être utilisé pour remplacer l’application principale. Son identifiant est `com.epinal.reader.kotlinprototype`, avec stockage isolé. Aucun transfert automatique de données entre les deux applications n’est possible avec cet identifiant.
+
+## Implémenté à ce stade
+
+- Projet Android sans Flutter, interface de contrôle native Kotlin volontairement minimale et en lecture seule.
+- Lecture prudente de l’index `library.v2` de l’application Flutter (identifiants, titre, catégories, position CFI et métadonnées de romans). Les champs inconnus restent conservés dans leur JSON ; aucun fichier de l’utilisateur n’est modifié.
+- Client Novel Readers HTTPS à origine fixe, validation des identifiants, limites de réponses, refus des données partielles et gestion des erreurs temporaires.
+- Moteur de collecte parallèle (12 chapitres maximum), limitation de cadence, nouvelles tentatives et cache atomique séparé du cache Flutter. Aucune édition EPUB n’est appliquée à la bibliothèque.
+- Tests JVM du code natif ; workflow de compilation du prototype isolé.
+
+## Non implémenté ou non validé
+
+- Lecteur EPUB natif, couverture, import/export, recherche et navigation, tous les modes, signets, notes et surlignages.
+- Conversion ou restitution des positions et annotations EPUB.js/CFI ; elles restent **préservées brutes** et ne sont pas encore exploitables.
+- Écrans de catalogue complet, lecture en ligne, suivi de téléchargement, service Android, notifications, génération EPUB, comparaison et confirmation des mises à jour, paramètres et mises à jour de l’application.
+- Migration réelle des données Flutter, tests de mise à jour sur appareil, signature stable et publication. Ne jamais écrire ni effacer les données originales avant validation complète.
+
+La version stable actuelle reste indépendante. Le remplacement exige la parité fonctionnelle, une migration testée sur des copies réelles, l’identifiant et la signature de l’application principale et des tests sur appareils. Les bibliothèques de la préversion isolée et de l’application stable ne sont pas partagées.
+
+## Vérification
+
+Avec JDK 17, Gradle 8.10.2 et Android SDK 35 :
+
+```sh
+cd kotlin-android
+gradle :core:test :app:assembleDebug
+```
+
+Le workflow `kotlin-prototype.yml` ne publie pas de release ; l’APK debug n’est qu’un artefact de développement.

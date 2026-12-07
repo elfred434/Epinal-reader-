@@ -1,0 +1,24 @@
+name: Vérifier le prototype Kotlin
+on:
+  push:
+    branches: [reecriture-kotlin]
+    paths: ['kotlin-android/**', '.github/workflows/kotlin-prototype.yml']
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  kotlin:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.10.2' }
+      - name: Tester et compiler le prototype isolé
+        working-directory: kotlin-android
+        run: gradle --no-daemon :core:test :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Epinal-Kotlin-prototype-non-final
+          path: kotlin-android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7

@@ -73,7 +73,11 @@ class CfiReaderActivity : Activity() {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     entry=item;archive=epub;initialCfi=initial;initialHighlights=ranges;showReader()
                 }
-            } catch(e:Exception) {runOnUiThread {toast("Ouverture impossible : ${e.message}");finish()} }
+            } catch(e:Exception) {runOnUiThread {
+                if (!isFinishing && !isDestroyed) setContentView(TextView(this).apply {
+                    text="Ouverture impossible : ${e.message ?: "erreur"}. Les données originales restent intactes.";setPadding(dp(20),dp(20),dp(20),dp(20))
+                })
+            } }
         }
     }
     private fun showReader() {

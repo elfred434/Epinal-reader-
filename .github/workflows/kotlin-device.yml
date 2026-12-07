@@ -32,3 +32,11 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: cd kotlin-android && gradle --no-daemon :app:connectedDebugAndroidTest
+      - name: Conserver les rapports de test
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-tests-android-kotlin
+          path: kotlin-android/app/build/reports/androidTests/
+          if-no-files-found: ignore
+          retention-days: 7

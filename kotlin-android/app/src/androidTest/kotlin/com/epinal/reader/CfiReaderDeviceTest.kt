@@ -47,16 +47,21 @@ class CfiReaderDeviceTest {
             val index="""[{"id":"$id","title":"Roman test","cfi":"$initial","progress":0.5}]"""
             val saved=TypedPreferences.encode(mapOf("flutter.library.v2" to index))
             val snapshot=LegacySnapshot.create(source,saved,snapshots)
-            LegacyBookImporter.importCopies(snapshot,target)
+            val result=LegacyBookImporter.importCopies(snapshot,target)
+            val record=File(target,"records/$id.json").readText()
+            assertEquals("La copie EPUB n’est pas importable : $record",1,result.imported)
             val intent=Intent(ctx,CfiReaderActivity::class.java).putExtra("legacyId",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ActivityScenario.launch<CfiReaderActivity>(intent).use { scenario ->
                 val deadline=SystemClock.uptimeMillis()+90_000
-                var ready=false
-                while(SystemClock.uptimeMillis()<deadline && !ready) {
-                    scenario.onActivity { activity -> ready=views(activity.window.decorView).filterIsInstance<TextView>().any { it.text.toString().contains("expérimental · ouvert") } }
+                var ready=false;var screen=""
+                while(SystemClock.uptimeMillis()<deadline && !ready && !screen.contains("Ouverture impossible")) {
+                    scenario.onActivity { activity ->
+                        screen=views(activity.window.decorView).filterIsInstance<TextView>().joinToString(" | ") { it.text.toString() }
+                        ready=screen.contains("expérimental · ouvert")
+                    }
                     if(!ready) SystemClock.sleep(250)
                 }
-                assertTrue("Le lecteur CFI ne s’est pas ouvert",ready)
+                assertTrue("Le lecteur CFI ne s’est pas ouvert : $screen",ready)
                 val latch=CountDownLatch(1);var result=""
                 scenario.onActivity { activity ->
                     val web=views(activity.window.decorView).filterIsInstance<WebView>().single()

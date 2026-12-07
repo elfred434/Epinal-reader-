@@ -1,5 +1,8 @@
 name: Préparer la mise à jour Kotlin de test
 on:
+  push:
+    branches: [reecriture-kotlin]
+    paths: ['.github/workflows/kotlin-test-upgrade.yml']
   workflow_dispatch:
     inputs:
       build:
@@ -22,7 +25,7 @@ jobs:
         with: { gradle-version: '8.10.2' }
       - name: Vérifier la version
         env:
-          BUILD: ${{ inputs.build }}
+          BUILD: ${{ inputs.build || '7' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$BUILD" =~ ^[1-9][0-9]*$ ]] && (( BUILD >= 7 && BUILD <= 2100000000 )) || exit 1
@@ -31,7 +34,7 @@ jobs:
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/epinal-test-v$BUILD" >/dev/null 2>&1; then echo 'Tag déjà utilisé'; exit 1; fi
       - name: Tester et construire le candidat non signé
         env:
-          BUILD: ${{ inputs.build }}
+          BUILD: ${{ inputs.build || '7' }}
         working-directory: kotlin-android
         run: |
           gradle --no-daemon :core:test :app:assembleRelease "-PepinalTestUpgrade=$BUILD"
@@ -42,7 +45,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.PREVIEW_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.PREVIEW_KEY_PASSWORD }}
-          BUILD: ${{ inputs.build }}
+          BUILD: ${{ inputs.build || '7' }}
         run: |
           set -euo pipefail
           test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD" && test -n "$KEY_ALIAS" && test -n "$KEY_PASSWORD"

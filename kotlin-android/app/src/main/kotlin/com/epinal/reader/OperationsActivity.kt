@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.epinal.core.NativeLibrary
+import com.epinal.core.LegacyPendingMaterialization
 import com.epinal.core.NovelJobStore
 import java.io.File
 import java.util.concurrent.Executors
@@ -80,7 +81,10 @@ class OperationsActivity : Activity() {
         busy=true; render()
         io.execute {
             try {
-                val book=store.importReady(NativeLibrary(File(filesDir,"native-library")))
+                val job=store.read() ?: throw IllegalStateException("Opération introuvable.")
+                val book=if(job.optString("legacyBookId").isNotBlank())
+                    LegacyPendingMaterialization.finish(File(filesDir,"legacy-snapshots/flutter-snapshot-v1"),File(filesDir,"legacy-import"),store)
+                else store.importReady(NativeLibrary(File(filesDir,"native-library")))
                 runOnUiThread { busy=false; if (!isFinishing && !isDestroyed) { message("Ajouté : ${book.title}"); render() } }
             } catch(e:Exception) { runOnUiThread { busy=false; if (!isFinishing && !isDestroyed) { message("Finalisation impossible : ${e.message}"); render() } } }
         }

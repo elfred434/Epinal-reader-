@@ -16,8 +16,9 @@ class NovelJobStore(private val root: File) {
         if (statusFile.length() > 100_000) throw IOException("État de téléchargement trop volumineux.")
         return JSONObject(statusFile.readText(Charsets.UTF_8))
     }
-    fun create(novel: Novel, refresh: Boolean = false, legacyOrigin: String? = null) = synchronized(lock) {
+    fun create(novel: Novel, refresh: Boolean = false, legacyOrigin: String? = null, legacyBookId:String? = null) = synchronized(lock) {
         if (legacyOrigin != null && !Regex("^[a-f0-9]{64}$").matches(legacyOrigin)) throw IOException("Identifiant de migration invalide.")
+        if (legacyBookId != null && (legacyOrigin == null || !Regex("^[A-Za-z0-9-]{1,128}$").matches(legacyBookId))) throw IOException("Identité Flutter invalide.")
         NovelApi.validSlug(novel.slug)
         val old = read()
         if (old != null) throw IOException("Une opération existe déjà ; elle doit être finalisée ou retirée.")
@@ -26,12 +27,13 @@ class NovelJobStore(private val root: File) {
             .put("author", novel.author).put("description", novel.description).put("chapterCount", novel.chapterCount)
             .put("coverImageUrl", novel.coverUrl).put("refresh", refresh).put("done", 0).put("total", 0)
         if (legacyOrigin != null) item.put("legacyOrigin",legacyOrigin)
+        if (legacyBookId != null) item.put("legacyBookId",legacyBookId)
         write(item)
     }
     /** Stage a verified legacy result only while its imported job is queued; never steal a live run. */
-    fun stageLegacyResult(origin:String, slug:String, bytes:ByteArray) = synchronized(lock) {
+    fun stageLegacyResult(origin:String, slug:String, bytes:ByteArray, legacyBookId:String? = null) = synchronized(lock) {
         val state=read() ?: throw IOException("Opération introuvable.")
-        if (state.optString("legacyOrigin") != origin || state.optString("slug") != slug)
+        if (state.optString("legacyOrigin") != origin || state.optString("slug") != slug || state.optString("legacyBookId") != legacyBookId.orEmpty())
             throw IOException("Opération différente ; résultat conservé.")
         when(state.optString("state")) {
             "ready" -> if (!resultFile.isFile || !resultFile.readBytes().contentEquals(bytes))
@@ -86,8 +88,10 @@ class NovelJobStore(private val root: File) {
         write(state)
     }
     /** Finalise a new book only. Idempotent across a crash; never edits an existing book. */
-    fun importReady(library: NativeLibrary): NativeBook = synchronized(lock) {
+    fun importReady(library: NativeLibrary, expectedLegacyOrigin:String? = null, expectedLegacyBookId:String? = null, beforeCleanup:(NativeBook)->Unit = {}): NativeBook = synchronized(lock) {
         val state = read() ?: throw IOException("Opération introuvable.")
+        if(state.optString("legacyBookId") != expectedLegacyBookId.orEmpty() || (expectedLegacyBookId != null && state.optString("legacyOrigin") != expectedLegacyOrigin))
+            throw IOException("Identité de finalisation différente ; résultat conservé.")
         val current = state.optString("state")
         if (current !in setOf("ready", "imported")) throw IOException("Le résultat n’est pas prêt.")
         val book = if (current == "ready") {
@@ -111,6 +115,8 @@ class NovelJobStore(private val root: File) {
             if (hash != imported.id) throw IOException("Fichier importé altéré ; données conservées.")
             imported
         }
+        // The journal hook runs before cleanup; on failure the imported state remains retryable.
+        beforeCleanup(book)
         // The status remains recoverable until after the staged result is removed.
         if (resultFile.exists() && !resultFile.delete()) throw IOException("Impossible de terminer le nettoyage ; réessayez.")
         if (!statusFile.delete()) throw IOException("Impossible de terminer le nettoyage ; réessayez.")

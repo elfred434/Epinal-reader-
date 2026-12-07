@@ -117,7 +117,7 @@ class MigrationActivity : Activity() {
     }
     private fun confirmOperationRecovery() {
         AlertDialog.Builder(this).setTitle("Récupérer l’opération Flutter ?")
-            .setMessage("Uniquement pour un nouveau roman. Les mises à jour d’un livre existant restent dans la copie. Une connexion peut être nécessaire pour vérifier les chapitres. Aucun téléchargement ne démarre sans votre action dans Opérations.")
+            .setMessage("Pour un nouveau roman ou un roman Flutter sans chapitres. Les mises à jour de livres existants restent dans la copie. Une connexion peut être nécessaire pour vérifier les chapitres. Aucun téléchargement ne démarre sans votre action dans Opérations.")
             .setNegativeButton("Annuler",null).setPositiveButton("Préparer") {_,_->
                 execute("Vérification et préparation de l’opération…") {
                     if (NovelDownloadService.active.get()) throw IllegalStateException("Un téléchargement Kotlin est en cours")

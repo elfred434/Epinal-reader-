@@ -32,7 +32,8 @@ object LegacyImportedIndex {
             val nativeId=if (state == "imported") item.getString("nativeId").also {
                 if (!Regex("^[a-f0-9]{64}$").matches(it) || hashes["books/${book.id}.epub"] != it) throw IOException("Identifiant natif invalide.")
             } else null
-            ImportedLegacyEntry(book,state,nativeId,prefs["flutter.marks.${book.id}"] as? String,prefs["flutter.highlights.${book.id}"] as? String)
+            val completed=if(state=="pending") LegacyPendingMaterialization.resolve(targetRoot,book,fingerprint) else null
+            ImportedLegacyEntry(book,if(completed!=null) "pending_imported" else state,completed ?: nativeId,prefs["flutter.marks.${book.id}"] as? String,prefs["flutter.highlights.${book.id}"] as? String)
         }
     }
 }

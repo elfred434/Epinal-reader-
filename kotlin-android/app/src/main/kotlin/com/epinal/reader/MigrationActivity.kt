@@ -61,9 +61,11 @@ class MigrationActivity : Activity() {
             .setNegativeButton("Annuler",null).setPositiveButton("Créer") { _, _ ->
                 execute("Création et vérification de la copie…") {
                     val prefs=getSharedPreferences("FlutterSharedPreferences",MODE_PRIVATE)
-                    if (!prefs.contains("flutter.library.v2")) throw IllegalStateException("Aucune bibliothèque Flutter dans le stockage de cette application")
                     val source=File(applicationInfo.dataDir,"app_flutter")
                     if (!source.isDirectory) throw IllegalStateException("Dossier Flutter introuvable")
+                    // A pending first download can exist before a library index is written.
+                    if (!prefs.contains("flutter.library.v2") && !File(source,"novel-operations/status.json").isFile)
+                        throw IllegalStateException("Aucune bibliothèque ni opération Flutter dans le stockage de cette application")
                     val data=TypedPreferences.encode(prefs.all)
                     val result=LegacySnapshot.create(source,data,snapshotParent)
                     "Copie vérifiée créée : ${result.name}. Elle ne remplace pas une sauvegarde externe."

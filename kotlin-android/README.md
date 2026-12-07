@@ -19,7 +19,7 @@ Ce projet Android est distinct de l’application Flutter stable. Il est **incom
 - Écrans de catalogue complet, lecture en ligne, suivi de téléchargement, intégration et validation du service Android et de ses notifications, intégration de la génération EPUB, comparaison et confirmation des mises à jour, paramètres et mises à jour de l’application.
 - Migration réelle des données Flutter, tests de mise à jour sur appareil, signature stable et publication. Ne jamais écrire ni effacer les données originales avant validation complète.
 
-La version stable actuelle reste indépendante. Le remplacement exige la parité fonctionnelle, une migration testée sur des copies réelles, l’identifiant et la signature de l’application principale et des tests sur appareils. Les bibliothèques de la préversion isolée et de l’application stable ne sont pas partagées.
+La cible de transition est une mise à jour de la version **test** `com.epinal.reader.romanstest`, pas de la version stable. Le prototype actuel reste isolé ; il ne constitue pas cette mise à jour. Voir [MISE-A-JOUR-TEST.md](MISE-A-JOUR-TEST.md) pour les conditions de signature, de canal, de migration et de validation. La version stable reste indépendante.
 
 ## Vérification
 

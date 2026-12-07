@@ -28,7 +28,7 @@
 | `reading_mode_picker.dart` | choix du mode de lecture | à porter |
 | `page_corner_painter.dart` | géométrie et dessin du coin de page | à porter / valider visuellement |
 | `page_flip_layer.dart` | capture et animation du tournage de page | à porter / valider sur appareil |
-| `table_of_contents.dart` | sommaire hiérarchique, recherche normalisée, sélection | sommaire expérimental, recherche et parité manquantes |
+| `table_of_contents.dart` | sommaire hiérarchique, recherche normalisée, sélection | sommaire expérimental et recherche normalisée ; parité et tests d’interface complets manquants |
 | `settings_page.dart` | paramètres globaux et mises à jour | à porter |
 | `position_transfer.dart` | code `EPINAL1`, empreinte de l’édition, CFI, progression, contrôle et application sans écrasement sur erreur | codec Kotlin et contrôle de l’empreinte implémentés ; application à la bibliothèque et échange sur appareil à porter |
 | `position_transfer_dialogs.dart` | génération, copie et saisie de code | à porter |
@@ -40,7 +40,7 @@
 | `novel_text_export.dart` | export texte et lecture de chapitre local | à porter |
 | `background_download.dart` | journal de tâche, exécution en arrière-plan, notification, cache, reprise et résultat | service prototype ; récupération d’un nouveau roman synthétique testée, mises à jour et cas réels manquants |
 | `operation_page.dart` | suivi, reprise, annulation, finalisation, confirmation d’édition | suivi/finalisation nouveaux livres expérimentaux ; autres cas manquants |
-| `update.dart` | canal test/stable, contrôle versions, URL et SHA-256, téléchargement et installation | absent en Kotlin ; nécessaire après la transition |
+| `update.dart` | canal test/stable, contrôle versions, URL et SHA-256, téléchargement et installation | sélection et validation des métadonnées du canal test en Kotlin ; téléchargement, signature de l’APK et installation restent à porter |
 
 ## Données persistantes et invariants
 

@@ -11,11 +11,16 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.text.Editable
+import android.text.TextWatcher
+import android.widget.ArrayAdapter
+import android.widget.ListView
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.epinal.core.ChapterSearch
 import com.epinal.core.EpubArchive
 import com.epinal.core.ImportedLegacyEntry
 import com.epinal.core.LegacyImportedIndex
@@ -141,7 +146,31 @@ class CfiReaderActivity : Activity() {
             targets.add(target);labels.add("  ".repeat(item.optInt("depth").coerceIn(0,5))+item.optString("label").take(200))
         }
         if (labels.isEmpty()) {toast("Sommaire indisponible.");return}
-        AlertDialog.Builder(this).setTitle("Sommaire").setItems(labels.toTypedArray()) {_,i->js("window.epinal.display(${JSONObject.quote(targets[i])})")}.setNegativeButton("Fermer",null).show()
+        val container=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(dp(16),0,dp(16),0)}
+        val search=EditText(this).apply {hint="Rechercher un chapitre";setSingleLine(true)}
+        val count=TextView(this)
+        val list=ListView(this)
+        val filtered=mutableListOf<Int>()
+        val adapter=ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,mutableListOf<String>())
+        list.adapter=adapter
+        fun update() {
+            val query=ChapterSearch.normalize(search.text.toString())
+            filtered.clear();adapter.clear()
+            for(i in labels.indices) if(ChapterSearch.normalize(labels[i]).contains(query)) {filtered.add(i);adapter.add(labels[i])}
+            count.text="${filtered.size} / ${labels.size}"
+        }
+        search.addTextChangedListener(object:TextWatcher {
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {update()}
+            override fun afterTextChanged(s:Editable?) {}
+        })
+        container.addView(search);container.addView(count);container.addView(list,LinearLayout.LayoutParams(-1,dp(400)))
+        val dialog=AlertDialog.Builder(this).setTitle("Sommaire").setView(container).setNegativeButton("Fermer",null).create()
+        list.setOnItemClickListener {_,_,index,_->
+            if(index in filtered.indices) js("window.epinal.display(${JSONObject.quote(targets[filtered[index]])})")
+            dialog.dismiss()
+        }
+        update();dialog.show()
     }
     private fun append(key:String,value:JSONObject) {
         val list=decode(prefs.getString("$legacyId.$key",null))

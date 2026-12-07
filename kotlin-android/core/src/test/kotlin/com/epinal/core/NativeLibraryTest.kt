@@ -88,4 +88,18 @@ class NativeLibraryTest {
             assertContentEquals(bytes,orphan.readBytes()); assertEquals(1,lib.books().size)
         } finally {root.deleteRecursively()}
     }
+    @Test fun `concurrent independent instances keep both imports indexed`() {
+        val root=Files.createTempDirectory("epinal-native-concurrent").toFile()
+        val executor=java.util.concurrent.Executors.newFixedThreadPool(2)
+        try {
+            val a=sample()
+            val b=EpubBuilder.build(Novel("second","Second","","",1),CollectedNovel(listOf(Chapter("1","Un")),mapOf("1" to listOf("Autre"))))
+            val gate=java.util.concurrent.CountDownLatch(1)
+            val futures=listOf(a,b).map { bytes -> executor.submit<NativeBook> { gate.await(); NativeLibrary(root).import(bytes.inputStream()) } }
+            gate.countDown()
+            val imported=futures.map { it.get(30,java.util.concurrent.TimeUnit.SECONDS) }
+            assertEquals(imported.map { it.id }.toSet(),NativeLibrary(root).books().map { it.id }.toSet())
+            assertEquals(2,NativeLibrary(root).books().size)
+        } finally {executor.shutdownNow();root.deleteRecursively()}
+    }
 }

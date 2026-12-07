@@ -90,4 +90,15 @@ class NovelJobStoreTest {
             assertEquals(1,first.read()!!.getInt("done"))
         } finally { root.deleteRecursively() }
     }
+    @Test fun `failed operation can be discarded only without staged result`() {
+        val root=Files.createTempDirectory("epinal-job-discard").toFile()
+        try {
+            val store=NovelJobStore(root); store.create(Novel("roman","Titre","","",1))
+            assertFails { store.discardFailed() }
+            store.patch(mapOf("state" to "failed")); store.resultFile.writeBytes(byteArrayOf(9))
+            assertFails { store.discardFailed() }
+            assertContentEquals(byteArrayOf(9),store.resultFile.readBytes())
+            store.resultFile.delete(); store.discardFailed(); assertNull(store.read())
+        } finally { root.deleteRecursively() }
+    }
 }

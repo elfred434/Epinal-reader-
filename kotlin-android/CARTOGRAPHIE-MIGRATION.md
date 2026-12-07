@@ -40,7 +40,7 @@
 | `novel_text_export.dart` | export texte et lecture de chapitre local | à porter |
 | `background_download.dart` | journal de tâche, exécution en arrière-plan, notification, cache, reprise et résultat | service prototype ; récupération synthétique d’un nouveau roman et d’un roman Flutter en attente ; mises à jour de livres existants et cas réels manquants |
 | `operation_page.dart` | suivi, reprise, annulation, finalisation, confirmation d’édition | suivi/finalisation expérimentaux pour nouveaux livres et romans Flutter en attente ; autres cas manquants |
-| `update.dart` | canal test/stable, contrôle versions, URL et SHA-256, téléchargement et installation | sélection et validation des métadonnées du canal test en Kotlin ; téléchargement, signature de l’APK et installation restent à porter |
+| `update.dart` | canal test/stable, contrôle versions, URL et SHA-256, téléchargement et installation | canal test en Kotlin : sélection, téléchargement borné, SHA-256, contrôle du package, version et certificat, installation soumise à Android ; tests d’installation réels et canal stable restent à valider |
 
 ## Données persistantes et invariants
 

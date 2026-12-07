@@ -1,0 +1,67 @@
+# Cartographie de migration Android Flutter → Kotlin
+
+État au commit `525134b` (à réévaluer à chaque changement). Cette carte distingue code présent, démonstration partielle et parité vérifiée. Une copie conservée n’est pas une fonctionnalité migrée. La cible est l’application **test**, jamais la stable.
+
+## Périmètre et architecture
+
+- `lib/` : 24 fichiers Dart applicatifs, interface, bibliothèque, lecture, catalogue, téléchargement, stockage et mise à jour. Les 24 sont couverts ci-dessous ; l’inventaire n’affirme pas que leurs comportements sont déjà portés.
+- `third_party/flutter_epub_viewer/` : lecteur Flutter et interface avec EPUB.js, moteur JS et ressources. Le prototype réutilise le bundle EPUB.js/JSZip en WebView : Kotlin ne supprime pas automatiquement JavaScript. Les licences sont conservées. Compatibilité et isolement restent à auditer.
+- `android/` : hôte Flutter, manifest, icônes, FileProvider, installation des mises à jour et service Android. À remplacer fonctionnellement par `kotlin-android/app`, pas à supprimer tant que la transition n’est pas prouvée.
+- `assets/branding/` : identité visuelle et icônes. À reprendre avec tous les formats nécessaires.
+- `test/` : 25 fichiers de tests Flutter/JS et fixtures ; transposer les assertions et ajouter des tests Android de bout en bout. Les tests Flutter restent la référence comportementale, pas une preuve pour Kotlin.
+- `kotlin-android/core` : code métier JVM ; `app` : activités, WebView et service natif ; tests JVM, JS et instrumentés. Prototype indépendant, identifiant `com.epinal.reader.kotlinprototype` et stockage privé séparé.
+- `novel-readers-web` : service externe et contrat API ; il ne fait pas partie de l’APK et n’est pas à réécrire en Kotlin pour migrer l’application. Respecter sa pagination, ses erreurs et limites de débit.
+- `.github/workflows/` : `android.yml` publie la stable, `android-check.yml` le canal test Flutter, `kotlin-prototype.yml` compile/teste le prototype, `kotlin-device.yml` teste l’émulateur. Aucun workflow Kotlin ne publie actuellement une transition.
+
+## Fichiers Flutter : responsabilités et état cible
+
+| Source | Fonctionnalités à préserver | État Kotlin |
+|---|---|---|
+| `main.dart` | bibliothèque, recherche, tri/affichage, ouverture, menus, couverture, dernière lecture, import, export, actions et thème | bibliothèque/import/recherche rudimentaires seulement ; intégration et actions manquantes |
+| `storage.dart` | index livres, UUID, fichiers/couvertures, catégories, positions, annotations, suppression, romans en attente, édition précédente et journal de restauration | lecture d’index et copies vérifiées expérimentales ; bibliothèque native distincte, pas de migration complète ni activation |
+| `book_picker.dart` | choix d’un livre pour opérations | à porter |
+| `book_export.dart` | nom sûr et export EPUB | à porter |
+| `categories.dart` | créer, renommer, supprimer, affecter et filtrer les catégories | données conservées dans la copie, interface et opérations absentes |
+| `reader.dart` | lecture EPUB, CFI, progression, navigation, sélection, annotations, paramètres et interactions | lecteur minimal et lecteur EPUB.js CFI expérimental ; parité incomplète |
+| `reader_actions.dart` | menu des actions du lecteur | partiel |
+| `reading_mode.dart` | horizontal LTR/RTL, vertical, défilement continu, livre animé, gestes | à porter |
+| `reading_mode_picker.dart` | choix du mode de lecture | à porter |
+| `page_corner_painter.dart` | géométrie et dessin du coin de page | à porter / valider visuellement |
+| `page_flip_layer.dart` | capture et animation du tournage de page | à porter / valider sur appareil |
+| `table_of_contents.dart` | sommaire hiérarchique, recherche normalisée, sélection | sommaire expérimental, recherche et parité manquantes |
+| `settings_page.dart` | paramètres globaux et mises à jour | à porter |
+| `position_transfer.dart` | code `EPINAL1`, empreinte de l’édition, CFI, progression, contrôle et application sans écrasement sur erreur | codec Kotlin et contrôle de l’empreinte implémentés ; application à la bibliothèque et échange sur appareil à porter |
+| `position_transfer_dialogs.dart` | génération, copie et saisie de code | à porter |
+| `book_update.dart` | comparaison d’éditions, conflits, construction d’édition mise à jour | à porter ; ne jamais traiter une mise à jour comme un nouveau livre |
+| `book_update_review.dart` | revue et confirmation des conflits | à porter |
+| `novel_online.dart` | API, validation, HTML sûr, génération EPUB, cache, limite de débit, retries et concurrence | client, EPUB, cache et téléchargement partiels ; tester équivalence réelle et cas limites |
+| `novel_online_page.dart` | catalogue/recherche/filtres, favoris, détails, lecture de chapitre, historique, sauvegardes, livres en attente | catalogue simplifié ; la majorité des parcours reste à porter |
+| `novel_progress.dart` | chapitres lus, catégories/favoris, liste sauvegardée, historique, export/import de métadonnées | données sauvegardées brutes uniquement ; comportements absents |
+| `novel_text_export.dart` | export texte et lecture de chapitre local | à porter |
+| `background_download.dart` | journal de tâche, exécution en arrière-plan, notification, cache, reprise et résultat | service prototype ; récupération d’un nouveau roman synthétique testée, mises à jour et cas réels manquants |
+| `operation_page.dart` | suivi, reprise, annulation, finalisation, confirmation d’édition | suivi/finalisation nouveaux livres expérimentaux ; autres cas manquants |
+| `update.dart` | canal test/stable, contrôle versions, URL et SHA-256, téléchargement et installation | absent en Kotlin ; nécessaire après la transition |
+
+## Données persistantes et invariants
+
+Flutter Android utilise `FlutterSharedPreferences` avec préfixe natif `flutter.` et le répertoire documents `app_flutter` (à vérifier sur installations représentatives). Sauvegarder les préférences **avec leurs types**, ainsi que les fichiers, sans supposer que tous les appareils sont identiques.
+
+- Index `flutter.library.v2` : identifiant, titre, auteur, couverture, CFI, progression, catégories, métadonnées roman, `onlinePending`, champs inconnus ; conserver les identités et champs inconnus.
+- `app_flutter/books/<id>.epub` et `<id>.jpg`, `<id>.previous.epub`, fichiers de préparation, sauvegardes d’édition. N’écraser ni fichier actuel ni édition précédente ; vérifier intégrité et interruptions.
+- `flutter.marks.<id>`, `flutter.highlights.<id>`, `flutter.locations.<id>`, `flutter.edition.backup.<id>` : garder les valeurs originales et prouver l’ancrage CFI sur la même édition ; les positions nouvelles ne doivent pas écraser les données d’origine en cas d’échec.
+- `flutter.categories.v1`, `flutter.library.grid`, `flutter.library.lastOpened`, `flutter.reader.font`, `flutter.reader.theme`, `flutter.reader.mode`, `flutter.app.appearance`, autres paramètres et clés inconnues : préserver types et valeurs.
+- `flutter.novelreader.book.<slug>`, `flutter.novelreader.read.<slug>`, `flutter.novelreader.category.<slug>`, `flutter.novelreader.saved.v1`, `flutter.novelreader.history.v1` : préserver liens, catégories, lectures, favoris et historique.
+- `app_flutter/novel-downloads/<slug>/manifest.json` et chapitres JSON ; `novel-reading-cache/` distinct ; `novel-operations/status.json` et `result.epub`. Garder les caches et résultats même si incomplets, différents ou illisibles ; ne pas supprimer/recommencer automatiquement.
+- Préférences et répertoires inconnus : copier sans interprétation, ne pas les éliminer. Une sauvegarde locale ne remplace pas un export externe vérifié.
+
+## Tests nécessaires avant livraison de test
+
+1. Comparer systématiquement les fonctions ci-dessus, modèles, migrations et cas d’erreur avec les tests Flutter. Ajouter tests JVM, instrumentés, tests d’interface et corpus EPUB (encodages, CFI, sommaires, images, CSS, obfuscation, fichiers malformés et malveillants).
+2. Vérifier sauvegarde/restauration et reprise après interruption à chaque étape, espace insuffisant, sources altérées, doublons, annotations et éditions antérieures ; aucun effacement automatique.
+3. Installer une vraie version test Flutter signée, créer une bibliothèque représentative et des opérations, puis installer l’APK Kotlin signé **par-dessus**. Vérifier chemins, données, lecture, téléchargements, notifications et reprise, sans désinstallation. Essayer plusieurs versions Android et un téléphone physique.
+4. Contrôler `applicationId` `com.epinal.reader.romanstest`, certificat SHA-256 `ad9d5393558f86eff35202c52a65d21aab2eaf95c6a353fd60e18fef665395a1`, `versionCode` supérieur et signature APK ; puis tester le mécanisme de mise à jour Kotlin. Respecter le tag et l’actif attendus par l’updater Flutter. Ne jamais divulguer la clé.
+5. Publier uniquement sur le canal test lorsque les points précédents sont satisfaits. Ne pas pousser le prototype incomplet sur `main` ni déclencher la publication stable.
+
+## Derniers essais connus
+
+Au commit `525134b`, tests JVM et compilation : run 47806741266 ; tests Android sur émulateur : run 47806741121. Ils couvrent notamment une copie et reprise synthétiques d’un nouveau téléchargement ainsi qu’une position et un surlignage CFI sur EPUB synthétique. Ils ne prouvent ni parité complète, ni mise à jour réelle de l’APK test, ni absence de régression sur les données de l’utilisateur.

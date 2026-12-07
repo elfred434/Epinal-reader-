@@ -47,7 +47,8 @@ class MainActivity : Activity() {
         actions.addView(button("Romans en ligne") { startActivity(Intent(this, CatalogActivity::class.java)) },LinearLayout.LayoutParams(0,dp(50),1f))
         root.addView(actions)
         root.addView(button("Suivre les opérations") { startActivity(Intent(this, OperationsActivity::class.java)) })
-        if (getSharedPreferences("FlutterSharedPreferences",MODE_PRIVATE).contains("flutter.library.v2")) {
+        if (getSharedPreferences("FlutterSharedPreferences",MODE_PRIVATE).contains("flutter.library.v2") ||
+            File(applicationInfo.dataDir,"app_flutter/novel-operations/status.json").isFile) {
             root.addView(button("Préparer la migration Flutter") { startActivity(Intent(this, MigrationActivity::class.java)) })
             if (File(filesDir,"legacy-import/migration.json").isFile) root.addView(button("Voir les copies Flutter") { startActivity(Intent(this, ImportedLegacyActivity::class.java)) })
         }

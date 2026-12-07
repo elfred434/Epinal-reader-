@@ -29,7 +29,7 @@ class LegacyMigrationPlanTest {
         val root=Files.createTempDirectory("epinal-plan-bad").toFile()
         try {
             val source=root.resolve("app_flutter"); source.mkdirs(); source.resolve("data").writeText("source")
-            val snapshot=LegacySnapshot.create(source,TypedPreferences.encode(emptyMap()),root.resolve("backup"))
+            val snapshot=LegacySnapshot.create(source,TypedPreferences.encode(emptyMap<String, Any>()),root.resolve("backup"))
             snapshot.resolve("app_flutter/data").writeText("broken")
             assertFails { LegacyMigrationPlanner.inspect(snapshot) }
             assertEquals("source",source.resolve("data").readText())

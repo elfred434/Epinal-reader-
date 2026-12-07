@@ -78,4 +78,18 @@ class CfiReaderDeviceTest {
             pref.edit().remove("$id.cfi").remove("$id.notes").remove("$id.marks").commit()
         }
     }
+    @Test fun androidRejectsUtf16ExternalEntityDeclarations() {
+        val ctx=ApplicationProvider.getApplicationContext<Context>()
+        val file=File(ctx.cacheDir,"test-unsafe-${UUID.randomUUID()}.epub")
+        try {
+            val xml="""<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="&e;"/></rootfiles></container>"""
+            val payload=byteArrayOf(0xff.toByte(),0xfe.toByte())+xml.toByteArray(Charsets.UTF_16LE)
+            java.util.zip.ZipOutputStream(file.outputStream()).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("mimetype"));zip.write("application/epub+zip".toByteArray());zip.closeEntry()
+                zip.putNextEntry(java.util.zip.ZipEntry("META-INF/container.xml"));zip.write(payload);zip.closeEntry()
+            }
+            try { com.epinal.core.EpubArchive(file).metadata(); fail("Une déclaration externe doit être rejetée") }
+            catch (expected:com.epinal.core.EpubException) { assertTrue(expected.message.orEmpty().isNotBlank()) }
+        } finally { file.delete() }
+    }
 }

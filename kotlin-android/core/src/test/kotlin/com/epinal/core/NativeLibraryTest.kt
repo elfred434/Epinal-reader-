@@ -111,4 +111,30 @@ class NativeLibraryTest {
             assertTrue(root.resolve("books").listFiles()!!.isEmpty())
         } finally {root.deleteRecursively()}
     }
+    private fun replaceContainer(bytes: ByteArray, container: ByteArray): ByteArray {
+        val out=ByteArrayOutputStream()
+        java.util.zip.ZipInputStream(bytes.inputStream()).use { input ->
+            ZipOutputStream(out).use { output ->
+                while (true) {
+                    val entry=input.nextEntry ?: break
+                    output.putNextEntry(ZipEntry(entry.name))
+                    if (entry.name == "META-INF/container.xml") output.write(container) else input.copyTo(output)
+                    output.closeEntry();input.closeEntry()
+                }
+            }
+        }
+        return out.toByteArray()
+    }
+    @Test fun `accepts UTF16 container and rejects UTF16 doctype`() {
+        val root=Files.createTempDirectory("epinal-native-utf16").toFile()
+        try {
+            fun encoded(s:String)=byteArrayOf(0xff.toByte(),0xfe.toByte())+s.toByteArray(Charsets.UTF_16LE)
+            val safe="""<?xml version="1.0" encoding="utf-16"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>"""
+            val file=root.resolve("book.epub");file.writeBytes(replaceContainer(sample(),encoded(safe)))
+            assertEquals("Roman & titre",EpubArchive(file).metadata().title)
+            val unsafe="""<?xml version="1.0"?><!DOCTYPE x [<!ENTITY leak SYSTEM "file:///etc/passwd">]><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="&leak;"/></rootfiles></container>"""
+            file.writeBytes(replaceContainer(sample(),encoded(unsafe)))
+            assertFailsWith<EpubException> { EpubArchive(file).metadata() }
+        } finally {root.deleteRecursively()}
+    }
 }

@@ -6,6 +6,11 @@ import org.xml.sax.SAXException
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
+import java.io.StringReader
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
+import java.util.Locale
 import java.net.URI
 import java.util.zip.CRC32
 import java.util.zip.ZipFile
@@ -29,18 +34,38 @@ class EpubArchive(private val file: File) {
             if (parts.any { it == ".." || it == "." || it.isEmpty() }) throw EpubException("Chemin EPUB non sûr.")
             return value
         }
+        /** Fail-closed pre-scan: Android's DOM factory does not implement Xerces security features. */
         private fun xml(bytes: ByteArray): org.w3c.dom.Document {
             try {
+                if (bytes.size > 2 * 1024 * 1024) throw EpubException("XML EPUB trop volumineux.")
+                fun b(i: Int) = if (i < bytes.size) bytes[i].toInt() and 255 else -1
+                val encoding = when {
+                    b(0)==0 && b(1)==0 && b(2)==0xfe && b(3)==0xff -> throw EpubException("Encodage XML non pris en charge.")
+                    b(0)==0xff && b(1)==0xfe && b(2)==0 && b(3)==0 -> throw EpubException("Encodage XML non pris en charge.")
+                    b(0)==0xfe && b(1)==0xff -> StandardCharsets.UTF_16BE
+                    b(0)==0xff && b(1)==0xfe -> StandardCharsets.UTF_16LE
+                    b(0)==0 && b(1)==0x3c && b(2)==0 && b(3)!=0 -> StandardCharsets.UTF_16BE
+                    b(0)==0x3c && b(1)==0 && b(2)!=0 && b(3)==0 -> StandardCharsets.UTF_16LE
+                    b(0)==0 || (b(0)==0x3c && b(1)==0) -> throw EpubException("Encodage XML non pris en charge.")
+                    else -> StandardCharsets.UTF_8
+                }
+                val text = encoding.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString().removePrefix("\uFEFF")
+                val upper=text.uppercase(Locale.ROOT)
+                if (upper.contains("<!DOCTYPE") || upper.contains("<!ENTITY")) throw EpubException("Déclarations XML interdites.")
                 val f = DocumentBuilderFactory.newInstance()
                 f.isNamespaceAware = true
-                f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-                f.setFeature("http://xml.org/sax/features/external-general-entities", false)
-                f.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+                // Unsupported on Android; the decoded-text pre-scan is always applied first.
+                try { f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) } catch (_: Exception) { }
+                try { f.setFeature("http://xml.org/sax/features/external-general-entities", false) } catch (_: Exception) { }
+                try { f.setFeature("http://xml.org/sax/features/external-parameter-entities", false) } catch (_: Exception) { }
                 try { f.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) } catch (_: Exception) { }
-                val b = f.newDocumentBuilder()
-                b.setEntityResolver { _, _ -> throw SAXException("Entité externe interdite") }
-                return b.parse(InputSource(ByteArrayInputStream(bytes)))
-            } catch (e: Exception) { throw EpubException("XML EPUB invalide ou non sûr.", e) }
+                try { f.isXIncludeAware = false } catch (_: Exception) { }
+                val builder = f.newDocumentBuilder()
+                builder.setEntityResolver { _, _ -> throw SAXException("Entité externe interdite") }
+                return builder.parse(InputSource(StringReader(text)))
+            } catch (e: EpubException) { throw e }
+            catch (e: Exception) { throw EpubException("XML EPUB invalide ou non sûr.", e) }
         }
         private fun nodes(parent: Element, name: String): List<Element> {
             val list = parent.getElementsByTagNameNS("*", name)

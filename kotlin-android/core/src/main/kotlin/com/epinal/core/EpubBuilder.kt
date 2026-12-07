@@ -56,7 +56,7 @@ object EpubBuilder {
                 val bytes = content.toByteArray(Charsets.UTF_8)
                 expanded += bytes.size
                 if (expanded > MAX_EXPANDED) throw InvalidNovelException("Livre trop volumineux.")
-                val entry = ZipEntry(name)
+                val entry = ZipEntry(name).apply { time = 0L }
                 if (stored) {
                     val crc = CRC32().apply { update(bytes) }
                     entry.method = ZipEntry.STORED

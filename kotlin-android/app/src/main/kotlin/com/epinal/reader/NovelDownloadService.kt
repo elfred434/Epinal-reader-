@@ -1,0 +1,112 @@
+package com.epinal.reader
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import com.epinal.core.DownloadCache
+import com.epinal.core.EpubBuilder
+import com.epinal.core.Novel
+import com.epinal.core.NovelApi
+import com.epinal.core.NovelDownloader
+import com.epinal.core.NovelJobStore
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Internal prototype service. Results remain private until explicit finalisation. */
+class NovelDownloadService : Service() {
+    private val started = AtomicBoolean(false)
+    private val stopRequested = AtomicBoolean(false)
+    private var thread: Thread? = null
+    private var cpu: PowerManager.WakeLock? = null
+    private var wifi: WifiManager.WifiLock? = null
+    private val store by lazy { NovelJobStore(File(filesDir, "native-operations")) }
+    companion object { private const val CHANNEL = "epinal-kotlin-downloads"; private const val ID = 8301 }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        makeChannel()
+        startForeground(ID, notification("Préparation du téléchargement"))
+        if (started.compareAndSet(false, true)) {
+            thread = Thread({ runTransfer() }, "epinal-kotlin-download").also { it.start() }
+        }
+        return START_STICKY
+    }
+    private fun runTransfer() {
+        try {
+            val job = store.read() ?: return
+            if (job.optString("state") !in setOf("queued", "running")) return
+            val novel = Novel(job.getString("slug"), job.getString("title"), job.optString("author", ""),
+                job.optString("description", ""), job.optInt("chapterCount", 0), job.optString("coverImageUrl", ""))
+            acquireLocks()
+            store.patch(mapOf("state" to "running", "message" to "Téléchargement en cours"))
+            val downloader = NovelDownloader(NovelApi(), DownloadCache(File(filesDir, "native-downloads")),
+                onWaiting = { message ->
+                    store.patch(mapOf("message" to message)); updateNotification(message)
+                },
+                onProgress = { done, total ->
+                    store.patch(mapOf("done" to done, "total" to total)); updateNotification("$done / $total chapitres · ${novel.title}")
+                })
+            val result = downloader.collect(novel.slug, job.optBoolean("refresh", false)) { stopRequested.get() }
+            if (stopRequested.get()) return
+            val epub = EpubBuilder.build(novel, result)
+            if (stopRequested.get()) return
+            store.saveResult(epub)
+            updateNotification("Roman prêt : la finalisation reste nécessaire.")
+        } catch (e: Exception) {
+            if (!stopRequested.get()) {
+                try { store.patch(mapOf("state" to "failed", "message" to (e.message ?: "Téléchargement interrompu."))) } catch (_: Exception) {}
+            }
+        } finally {
+            releaseLocks()
+            stopSelf()
+        }
+    }
+    private fun acquireLocks() {
+        try {
+            cpu = (getSystemService(Context.POWER_SERVICE) as PowerManager)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:novel-download").apply { acquire(6 * 60 * 60 * 1000L) }
+            @Suppress("DEPRECATION")
+            wifi = (applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)
+                ?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "$packageName:novel-wifi")?.apply { acquire() }
+        } catch (_: Exception) { /* A missing optional lock must not lose the cache. */ }
+    }
+    private fun releaseLocks() {
+        try { cpu?.takeIf { it.isHeld }?.release() } catch (_: Exception) {}
+        try { wifi?.takeIf { it.isHeld }?.release() } catch (_: Exception) {}
+        cpu = null; wifi = null
+    }
+    private fun makeChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .createNotificationChannel(NotificationChannel(CHANNEL, "Téléchargements de romans", NotificationManager.IMPORTANCE_LOW))
+        }
+    }
+    private fun notification(text: String): Notification {
+        val intent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
+        return builder.setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle("Épinal Kotlin · téléchargement")
+            .setContentText(text).setContentIntent(intent).setOngoing(true).setOnlyAlertOnce(true).build()
+    }
+    private fun updateNotification(text: String) {
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID, notification(text))
+    }
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopRequested.set(true)
+        try { store.patch(mapOf("state" to "failed", "message" to "Android a interrompu le service ; ouvrez l’application pour reprendre.")) } catch (_: Exception) {}
+        stopSelf(startId)
+    }
+    override fun onDestroy() {
+        stopRequested.set(true)
+        thread?.interrupt()
+        releaseLocks()
+        super.onDestroy()
+    }
+}

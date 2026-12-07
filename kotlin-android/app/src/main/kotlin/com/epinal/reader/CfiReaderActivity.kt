@@ -25,6 +25,7 @@ import com.epinal.core.EpubArchive
 import com.epinal.core.ImportedLegacyEntry
 import com.epinal.core.LegacyImportedIndex
 import com.epinal.core.NativeLibrary
+import com.epinal.core.ReadingPositionCode
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -54,22 +55,29 @@ class CfiReaderActivity : Activity() {
     private fun decode(raw:String?):JSONArray = try { if (raw.isNullOrBlank()) JSONArray() else JSONArray(raw) } catch (_:Exception) { JSONArray() }
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
-        legacyId=intent.getStringExtra("legacyId").orEmpty()
-        if (!Regex("^[A-Za-z0-9-]{1,128}$").matches(legacyId)) {finish();return}
+        val requestedLegacyId=intent.getStringExtra("legacyId")
+        val requestedNativeId=intent.getStringExtra("bookId")
+        if(requestedLegacyId != null && requestedNativeId != null) {finish();return}
+        if(requestedLegacyId != null && !Regex("^[A-Za-z0-9-]{1,128}$").matches(requestedLegacyId)) {finish();return}
+        if(requestedLegacyId == null && (requestedNativeId == null || !Regex("^[a-f0-9]{64}$").matches(requestedNativeId))) {finish();return}
+        // Keep existing legacy keys intact; native keys live in a different namespace.
+        legacyId=if(requestedLegacyId != null) requestedLegacyId else "native.$requestedNativeId"
         setContentView(TextView(this).apply {text="Vérification du livre et des données…";setPadding(dp(20),dp(20),dp(20),dp(20))})
         io.execute {
             try {
                 val target=File(filesDir,"legacy-import")
-                val item=LegacyImportedIndex.read(File(filesDir,"legacy-snapshots/flutter-snapshot-v1"),target).firstOrNull {it.book.id==legacyId}
-                    ?: throw IllegalStateException("Livre d’origine introuvable.")
-                val id=item.nativeId ?: throw IllegalStateException("Copie EPUB non disponible.")
-                val library=NativeLibrary(File(target,"native-library"))
-                val b=library.books().firstOrNull {it.id==id} ?: throw IllegalStateException("Livre importé introuvable.")
-                val epub=EpubArchive(library.file(b));epub.metadata()
+                val item=if(requestedLegacyId != null) LegacyImportedIndex.read(File(filesDir,"legacy-snapshots/flutter-snapshot-v1"),target)
+                    .firstOrNull {it.book.id==requestedLegacyId} ?: throw IllegalStateException("Livre d’origine introuvable.") else null
+                val id=if(item != null) item.nativeId ?: throw IllegalStateException("Copie EPUB non disponible.") else requestedNativeId!!
+                val library=NativeLibrary(if(item != null) File(target,"native-library") else File(filesDir,"native-library"))
+                val b=library.books().firstOrNull {it.id==id} ?: throw IllegalStateException("Livre introuvable.")
+                val file=library.file(b)
+                if(ReadingPositionCode.hashFile(file)!=id) throw IllegalStateException("Livre modifié ou altéré ; positions conservées.")
+                val epub=EpubArchive(file);epub.metadata()
                 val saved=prefs.getString("$legacyId.cfi",null)
-                val initial=saved ?: item.book.cfi.orEmpty()
+                val initial=saved ?: item?.book?.cfi.orEmpty()
                 val ranges=JSONArray()
-                val legacyNotes=decode(item.highlights);val newNotes=decode(prefs.getString("$legacyId.notes",null))
+                val legacyNotes=decode(item?.highlights);val newNotes=decode(prefs.getString("$legacyId.notes",null))
                 for (array in listOf(legacyNotes,newNotes)) for (i in 0 until minOf(array.length(),2000)) {
                     val c=array.optJSONObject(i)?.optString("cfi").orEmpty()
                     if (validCfi(c)) ranges.put(c)
@@ -190,7 +198,7 @@ class CfiReaderActivity : Activity() {
         }.show()
     }
     private fun showNotes() {
-        val item=entry ?: return
+        val item=entry
         val names=mutableListOf<String>();val targets=mutableListOf<String>()
         fun add(raw:String?, isNote:Boolean, prefix:String) {
             val list=decode(raw)
@@ -201,7 +209,7 @@ class CfiReaderActivity : Activity() {
                 names.add("$prefix $label");targets.add(c)
             }
         }
-        add(item.marks,false,"Flutter ·");add(item.highlights,true,"Flutter ·")
+        add(item?.marks,false,"Flutter ·");add(item?.highlights,true,"Flutter ·")
         add(prefs.getString("$legacyId.marks",null),false,"Kotlin ·");add(prefs.getString("$legacyId.notes",null),true,"Kotlin ·")
         if(names.isEmpty()){toast("Aucun signet ou note disponible.");return}
         AlertDialog.Builder(this).setTitle("Notes et signets").setItems(names.toTypedArray()) {_,i->js("window.epinal.display(${JSONObject.quote(targets[i])})")}.setNegativeButton("Fermer",null).show()

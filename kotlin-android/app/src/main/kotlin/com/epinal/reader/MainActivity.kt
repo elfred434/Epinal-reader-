@@ -79,6 +79,7 @@ class MainActivity : Activity() {
         filtered.forEach { book ->
             val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(12),dp(14),dp(12)); setBackgroundColor(Color.WHITE); isClickable=true; isFocusable=true; contentDescription="Ouvrir ${book.title}"; setOnClickListener { openBook(book) } }
             card.addView(text(book.title,17f)); card.addView(text(book.author.ifBlank { "Auteur inconnu" },13f,0xff526d55.toInt()))
+            card.addView(button("Essayer le lecteur CFI") { startActivity(Intent(this,CfiReaderActivity::class.java).putExtra("bookId",book.id)) })
             list.addView(card,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
         }
     }

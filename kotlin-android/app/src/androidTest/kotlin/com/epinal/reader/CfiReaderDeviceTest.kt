@@ -1,0 +1,76 @@
+package com.epinal.reader
+
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
+import android.widget.TextView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.epinal.core.Chapter
+import com.epinal.core.CollectedNovel
+import com.epinal.core.EpubBuilder
+import com.epinal.core.LegacyBookImporter
+import com.epinal.core.LegacySnapshot
+import com.epinal.core.Novel
+import com.epinal.core.TypedPreferences
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+@RunWith(AndroidJUnit4::class)
+class CfiReaderDeviceTest {
+    private fun views(v:View):List<View> = listOf(v) + if(v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+    @Test fun legacyCfiOpensTheSecondChapterWithoutModifyingOriginal() {
+        val ctx=ApplicationProvider.getApplicationContext<Context>()
+        val snapshots=File(ctx.filesDir,"legacy-snapshots")
+        val target=File(ctx.filesDir,"legacy-import")
+        // Never erase a developer's existing prototype data.
+        assertFalse("Le test exige un prototype sans données de migration existantes",snapshots.exists())
+        assertFalse("Le test exige un prototype sans données de migration existantes",target.exists())
+        val source=File(ctx.cacheDir,"test-fixture-${UUID.randomUUID()}")
+        val id="device-${UUID.randomUUID()}"
+        val pref=ctx.getSharedPreferences("experimental-cfi-reader",Context.MODE_PRIVATE)
+        try {
+            val books=File(source,"books");assertTrue(books.mkdirs())
+            val chapters=listOf(Chapter("1","Premier"),Chapter("2","Deuxième"))
+            val bytes=EpubBuilder.build(Novel("roman","Roman test","Auteur","",2),CollectedNovel(chapters,mapOf("1" to listOf("Texte du premier chapitre"),"2" to listOf("Le second chapitre particulier"))))
+            val original=File(books,"$id.epub");original.writeBytes(bytes)
+            val initial="epubcfi(/6/4!/4/4/1:2)"
+            val index="""[{"id":"$id","title":"Roman test","cfi":"$initial","progress":0.5}]"""
+            val saved=TypedPreferences.encode(mapOf("flutter.library.v2" to index))
+            val snapshot=LegacySnapshot.create(source,saved,snapshots)
+            LegacyBookImporter.importCopies(snapshot,target)
+            val intent=Intent(ctx,CfiReaderActivity::class.java).putExtra("legacyId",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ActivityScenario.launch<CfiReaderActivity>(intent).use { scenario ->
+                val deadline=SystemClock.uptimeMillis()+90_000
+                var ready=false
+                while(SystemClock.uptimeMillis()<deadline && !ready) {
+                    scenario.onActivity { activity -> ready=views(activity.window.decorView).filterIsInstance<TextView>().any { it.text.toString().contains("expérimental · ouvert") } }
+                    if(!ready) SystemClock.sleep(250)
+                }
+                assertTrue("Le lecteur CFI ne s’est pas ouvert",ready)
+                val latch=CountDownLatch(1);var result=""
+                scenario.onActivity { activity ->
+                    val web=views(activity.window.decorView).filterIsInstance<WebView>().single()
+                    web.evaluateJavascript("Array.from(document.querySelectorAll('iframe')).map(x=>{try{return x.contentDocument.body.innerText}catch(e){return ''}}).join(' | ')") { value -> result=value ?: "";latch.countDown() }
+                }
+                assertTrue("WebView sans réponse",latch.await(20,TimeUnit.SECONDS))
+                assertTrue("Le deuxième chapitre n’est pas affiché : $result",result.contains("second chapitre particulier",ignoreCase=true))
+            }
+            assertArrayEquals(bytes,original.readBytes())
+            assertEquals(initial,(com.epinal.core.TypedPreferences.decode(snapshot.resolve("preferences.json").readText())["flutter.library.v2"] as String).let { org.json.JSONArray(it).getJSONObject(0).getString("cfi") })
+            assertTrue("La nouvelle position n’a pas été enregistrée",pref.getString("$id.cfi","")!!.startsWith("epubcfi("))
+        } finally {
+            source.deleteRecursively();snapshots.deleteRecursively();target.deleteRecursively()
+            pref.edit().remove("$id.cfi").remove("$id.notes").remove("$id.marks").commit()
+        }
+    }
+}

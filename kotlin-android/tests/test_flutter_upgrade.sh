@@ -17,7 +17,7 @@ uid="$(adb shell stat -c '%u' "$data" | tr -d '\r')"
 [[ "$uid" =~ ^[0-9]+$ ]] || exit 1
 python3 - "$RUNNER_TEMP/flutter-prefs.xml" <<'PY'
 import json,sys,xml.etree.ElementTree as ET
-book={'id':'upgrade-fixture','title':'Livre conservé','author':'Auteur test','cfi':'epubcfi(/6/2!/4/2:0)','progress':0.35,'categories':['Roman']}
+book={'id':'upgrade-fixture','title':'Livre conservé','author':'Auteur test','cfi':'epubcfi(/6/2!/4/2/1:0)','progress':0.35,'categories':['Roman']}
 root=ET.Element('map')
 for key,value in {'flutter.library.v2':json.dumps([book],ensure_ascii=False,separators=(',',':')),'flutter.highlights.upgrade-fixture':json.dumps([{'cfi':'epubcfi(/6/2!/4/2,/1:0,/1:3)','text':'abc','note':'Note conservée'}],ensure_ascii=False,separators=(',',':'))}.items():
  ET.SubElement(root,'string',{'name':key}).text=value
@@ -78,8 +78,11 @@ def tap(text):
 
 # First launch copies and imports the retained Flutter library without deleting it.
 find('Livre conservé',seconds=120)
-find('Ouvrir la copie Flutter · lecteur CFI',seconds=120)
-print('Copie Flutter créée, importée et affichée dans la bibliothèque Android.')
+tap('Ouvrir la copie Flutter · lecteur CFI')
+find('Lecteur CFI expérimental · ouvert',seconds=90)
+tap('Notes')
+find('Flutter · abc · Note conservée',seconds=30)
+print('Copie Flutter préparée automatiquement ; lecteur et note accessibles après mise à jour.')
 PY
 [[ "$old_file" == "$(adb shell sha256sum "$data/app_flutter/books/upgrade-fixture.epub" | awk '{print $1}')" ]]
 [[ "$old_prefs" == "$(adb shell sha256sum "$data/shared_prefs/FlutterSharedPreferences.xml" | awk '{print $1}')" ]]

@@ -86,4 +86,39 @@ class EditionUpdateDeviceTest {
             if(key.isNotEmpty()) prefs.edit().remove("$key.cfi").remove("$key.progress").remove("$key.notes").remove("$key.marks").commit()
         }
     }
+    @Test fun flutterCopyKeepsLegacyIdentityWhenEditionChanges() {
+        val ctx=ApplicationProvider.getApplicationContext<Context>()
+        val snapshots=File(ctx.filesDir,"legacy-snapshots");val target=File(ctx.filesDir,"legacy-import");val overlay=File(ctx.filesDir,"edition-overlays")
+        assertFalse(snapshots.exists());assertFalse(target.exists());assertFalse(overlay.exists())
+        val source=File(ctx.cacheDir,"legacy-edition-${UUID.randomUUID()}");val incoming=File(ctx.cacheDir,"legacy-new-${UUID.randomUUID()}.epub")
+        val prefs=ctx.getSharedPreferences("experimental-cfi-reader",Context.MODE_PRIVATE);val id="edition-legacy"
+        try {
+            val books=File(source,"books");assertTrue(books.mkdirs())
+            val bytes=epub("Ancienne version Flutter",false);File(books,"$id.epub").writeBytes(bytes);incoming.writeBytes(epub("Version corrigée Flutter",true))
+            val cfi="epubcfi(/6/2!/4/4/1:1)"
+            val index="""[{"id":"$id","title":"Titre Flutter","cfi":"$cfi","progress":0.25}]"""
+            val notes="""[{"cfi":"epubcfi(/6/2!/4/4,/1:0,/1:3)","text":"Anc","note":"Note Flutter"}]"""
+            val snapshot=LegacySnapshot.create(source,TypedPreferences.encode(mapOf("flutter.library.v2" to index,"flutter.highlights.$id" to notes)),snapshots)
+            assertEquals(1,LegacyBookImporter.importCopies(snapshot,target).imported)
+            val before=File(snapshot,"preferences.json").readBytes()
+            val entry=LegacyImportedIndex.read(snapshot,target).single();val hash=entry.nativeId!!
+            val base=NativeLibrary(File(target,"native-library")).file(NativeLibrary(File(target,"native-library")).books().single())
+            val store=EditionStore(overlay);val review=EditionUpdates.compare(base,incoming)
+            store.apply("legacy:$id",base,hash,incoming,review,review.conflicts.associate {it.path to false},EditionResume(cfi,0.25))
+            assertEquals(hash,LegacyImportedIndex.read(snapshot,target).single().nativeId)
+            val device=UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+            ActivityScenario.launch<CfiReaderActivity>(Intent(ctx,CfiReaderActivity::class.java).putExtra("legacyId",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)).use {scenario ->
+                assertNotNull(device.wait(Until.findObject(By.textContains("expérimental · ouvert")),90000))
+                val latch=CountDownLatch(1);var text=""
+                scenario.onActivity {a->views(a.window.decorView).filterIsInstance<WebView>().single().evaluateJavascript("Array.from(document.querySelectorAll('iframe')).map(x=>{try{return x.contentDocument.body.innerText}catch(e){return ''}}).join(' | ')") {value->text=value.orEmpty();latch.countDown()}}
+                assertTrue(latch.await(20,TimeUnit.SECONDS));assertTrue("Édition Flutter mise à jour absente : $text",text.contains("Version corrigée Flutter"))
+            }
+            assertArrayEquals(before,File(snapshot,"preferences.json").readBytes());assertArrayEquals(bytes,File(books,"$id.epub").readBytes())
+            assertEquals(notes,LegacyImportedIndex.read(snapshot,target).single().highlights)
+        } finally {
+            source.deleteRecursively();incoming.delete();snapshots.deleteRecursively();target.deleteRecursively();overlay.deleteRecursively()
+            prefs.edit().remove("$id.cfi").remove("$id.progress").remove("$id.notes").remove("$id.marks").commit()
+        }
+    }
+
 }

@@ -32,8 +32,8 @@
 | `settings_page.dart` | paramètres globaux et mises à jour | à porter |
 | `position_transfer.dart` | code `EPINAL1`, empreinte de l’édition, CFI, progression, contrôle et application sans écrasement sur erreur | codec Kotlin, génération et application vérifiée depuis le lecteur CFI ; application testée sur émulateur, génération et cas réels à valider |
 | `position_transfer_dialogs.dart` | génération, copie et saisie de code | interface Kotlin implémentée ; application testée sur émulateur, génération et cas réels à valider |
-| `book_update.dart` | comparaison d’éditions, conflits, construction d’édition mise à jour | à porter ; ne jamais traiter une mise à jour comme un nouveau livre |
-| `book_update_review.dart` | revue et confirmation des conflits | à porter |
+| `book_update.dart` | comparaison d’éditions, conflits, construction d’édition mise à jour | moteur Kotlin conservateur et éditions immuables avec restauration ; intégration Android et cas réels à valider |
+| `book_update_review.dart` | revue et confirmation des conflits | revue Kotlin explicite ressource par ressource ; tests de bout en bout et parité à valider |
 | `novel_online.dart` | API, validation, HTML sûr, génération EPUB, cache, limite de débit, retries et concurrence | client, EPUB, cache et téléchargement partiels ; tester équivalence réelle et cas limites |
 | `novel_online_page.dart` | catalogue/recherche/filtres, favoris, détails, lecture de chapitre, historique, sauvegardes, livres en attente | catalogue simplifié ; la majorité des parcours reste à porter |
 | `novel_progress.dart` | chapitres lus, catégories/favoris, liste sauvegardée, historique, export/import de métadonnées | données sauvegardées brutes uniquement ; comportements absents |

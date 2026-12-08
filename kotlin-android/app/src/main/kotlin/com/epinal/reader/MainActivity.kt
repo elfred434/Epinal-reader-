@@ -17,6 +17,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.epinal.core.BookExportName
+import com.epinal.core.EditionStore
 import com.epinal.core.ReadingPositionCode
 import com.epinal.core.LegacyLibrary
 import com.epinal.core.LegacyImportedIndex
@@ -165,6 +166,7 @@ class MainActivity : Activity() {
             if(item.nativeId!=null) {
                 card.addView(button("Ouvrir la copie Flutter · lecteur CFI") {startActivity(Intent(this,CfiReaderActivity::class.java).putExtra("legacyId",item.book.id))})
                 card.addView(button("Exporter la copie EPUB") {requestExport(item.book.id,item.book.title,true)})
+                card.addView(button("Mettre à jour le livre") {startActivity(Intent(this,EditionUpdateActivity::class.java).putExtra("legacyId",item.book.id))})
             } else card.addView(text(if(item.status=="pending") "CHAPITRES NON TÉLÉCHARGÉS · conservé depuis Flutter" else "Copie indisponible : ${item.status} · original conservé",13f))
             list.addView(card,LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(10)})
         }
@@ -173,6 +175,7 @@ class MainActivity : Activity() {
             card.addView(text(book.title,17f)); card.addView(text(book.author.ifBlank { "Auteur inconnu" },13f,0xff526d55.toInt()))
             card.addView(button("Ouvrir le lecteur CFI") { startActivity(Intent(this,CfiReaderActivity::class.java).putExtra("bookId",book.id)) })
             card.addView(button("Exporter EPUB") {requestExport(book.id,book.title,false)})
+            card.addView(button("Mettre à jour le livre") {startActivity(Intent(this,EditionUpdateActivity::class.java).putExtra("bookId",book.id))})
             list.addView(card,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
         }
     }
@@ -225,8 +228,9 @@ class MainActivity : Activity() {
                         .firstOrNull {it.book.id==id}?.nativeId ?: throw IllegalStateException("Copie introuvable.") else id
                     val books=NativeLibrary(if(legacy) File(filesDir,"legacy-import/native-library") else File(filesDir,"native-library"))
                     val book=books.books().firstOrNull {it.id==nativeId} ?: throw IllegalStateException("Livre introuvable.")
-                    val file=books.file(book)
-                    if(ReadingPositionCode.hashFile(file)!=book.id) throw IllegalStateException("Fichier EPUB altéré.")
+                    val identity=if(legacy) "legacy:$id" else "native:$id"
+                    val edition=EditionStore(File(filesDir,"edition-overlays")).current(identity,books.file(book),book.id)
+                    val file=edition.file
                     val hash=MessageDigest.getInstance("SHA-256")
                     contentResolver.openOutputStream(uri,"w")?.use { output -> file.inputStream().use { input ->
                         val buffer=ByteArray(8192)
@@ -234,7 +238,7 @@ class MainActivity : Activity() {
                         output.flush()
                     } } ?: throw IllegalStateException("Destination inaccessible.")
                     val written=hash.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
-                    if(written!=book.id) throw IllegalStateException("Le livre a changé pendant l’export.")
+                    if(written!=edition.hash) throw IllegalStateException("Le livre a changé pendant l’export.")
                     runOnUiThread {busy=false;message("Livre exporté.")}
                 } catch(e:Exception) {runOnUiThread {busy=false;message("Export impossible : ${e.message}. Le fichier choisi peut être incomplet.")}}
             }

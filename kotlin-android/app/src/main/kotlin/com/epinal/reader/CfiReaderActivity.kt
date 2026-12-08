@@ -27,6 +27,7 @@ import com.epinal.core.AnnotationOverlay
 import com.epinal.core.AnnotationRef
 import com.epinal.core.ChapterSearch
 import com.epinal.core.EpubArchive
+import com.epinal.core.EditionStore
 import com.epinal.core.ImportedLegacyEntry
 import com.epinal.core.LegacyImportedIndex
 import com.epinal.core.NativeLibrary
@@ -89,8 +90,24 @@ class CfiReaderActivity : Activity() {
                 val id=if(item != null) item.nativeId ?: throw IllegalStateException("Copie EPUB non disponible.") else requestedNativeId!!
                 val library=NativeLibrary(if(item != null) File(target,"native-library") else File(filesDir,"native-library"))
                 val b=library.books().firstOrNull {it.id==id} ?: throw IllegalStateException("Livre introuvable.")
-                val file=library.file(b)
-                if(ReadingPositionCode.hashFile(file)!=id) throw IllegalStateException("Livre modifié ou altéré ; positions conservées.")
+                val original=library.file(b)
+                val editionIdentity=if(item!=null) "legacy:${item.book.id}" else "native:$id"
+                val editions=EditionStore(File(filesDir,"edition-overlays"))
+                var edition=editions.current(editionIdentity,original,id)
+                val pending=edition.pendingResume
+                if(pending!=null) {
+                    // Save first, then acknowledge. A crash in between repeats the same safe restore.
+                    val key="$legacyId.cfi";val progressKey="$legacyId.progress"
+                    val oldCfi=prefs.getString(key,null);val oldProgress=prefs.getString(progressKey,null)
+                    if(!prefs.edit().putString(key,pending.cfi.orEmpty()).putString(progressKey,pending.progress.toString()).commit()) {
+                        val rollback=prefs.edit()
+                        if(oldCfi==null) rollback.remove(key) else rollback.putString(key,oldCfi)
+                        if(oldProgress==null) rollback.remove(progressKey) else rollback.putString(progressKey,oldProgress)
+                        rollback.commit();throw IllegalStateException("Position précédente non enregistrée.")
+                    }
+                    edition=editions.acknowledgeResume(editionIdentity,original,id,edition.hash)
+                }
+                val file=edition.file
                 val epub=EpubArchive(file);epub.metadata()
                 val saved=prefs.getString("$legacyId.cfi",null)
                 val initial=saved ?: item?.book?.cfi.orEmpty()
@@ -102,7 +119,7 @@ class CfiReaderActivity : Activity() {
                 }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    entry=item;archive=epub;bookFile=file;bookHash=id;initialCfi=initial;initialHighlights=ranges;showReader()
+                    entry=item;archive=epub;bookFile=file;bookHash=edition.hash;initialCfi=initial;initialHighlights=ranges;showReader()
                 }
             } catch(e:Exception) {runOnUiThread {
                 if (!isFinishing && !isDestroyed) setContentView(TextView(this).apply {

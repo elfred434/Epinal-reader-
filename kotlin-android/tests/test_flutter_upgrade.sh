@@ -7,7 +7,12 @@ new="$RUNNER_TEMP/Epinal-Romans-Test.apk"
 fixture="$(pwd)/test/fixtures/with_cover.epub"
 test -s "$old" && test -s "$new" && test -s "$fixture"
 adb wait-for-device
-adb root
+# Emulator adbd can briefly close while its boot-time transport settles.
+for attempt in 1 2 3; do
+  if adb root; then break; fi
+  adb wait-for-device
+  sleep 2
+done
 adb wait-for-device
 [[ "$(adb shell id -u | tr -d '\r')" == "0" ]] || { echo 'Le test de mise à jour requiert un émulateur root isolé'; exit 1; }
 adb install "$old"

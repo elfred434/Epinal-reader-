@@ -51,7 +51,11 @@ class EditionUpdateDeviceTest {
             val intent=Intent(ctx,EditionUpdateActivity::class.java).putExtra("bookId",book.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ActivityScenario.launch<EditionUpdateActivity>(intent).use {scenario ->
                 assertNotNull(device.wait(Until.findObject(By.textContains("Livre : Édition test")),30000))
-                scenario.onActivity {it.onActivityResult(7934,Activity.RESULT_OK,Intent().setData(Uri.fromFile(input)))}
+                scenario.onActivity { activity ->
+                    val callback=EditionUpdateActivity::class.java.getDeclaredMethod("onActivityResult",Int::class.javaPrimitiveType,Int::class.javaPrimitiveType,Intent::class.java)
+                    callback.isAccessible=true
+                    callback.invoke(activity,7934,Activity.RESULT_OK,Intent().setData(Uri.fromFile(input)))
+                }
                 click("Examiner");click("Nouvelle");click("Appliquer");click("OK")
                 val store=EditionStore(overlay);val deadline=SystemClock.uptimeMillis()+15000
                 while(SystemClock.uptimeMillis()<deadline && store.current("native:${book.id}",lib.file(book),book.id).hash==book.id) SystemClock.sleep(100)

@@ -28,14 +28,14 @@ class EpubArchive(private val file: File) {
         private const val MAX_TOTAL = 80L * 1024 * 1024
         private const val MAX_ENTRY = 20L * 1024 * 1024
         private const val MAX_ENTRIES = 5000
-        private fun safePath(value: String): String {
+        internal fun safePath(value: String): String {
             if (value.isEmpty() || value.startsWith('/') || value.contains('\\') || value.contains('\u0000')) throw EpubException("Chemin EPUB non sûr.")
             val parts = value.split('/')
             if (parts.any { it == ".." || it == "." || it.isEmpty() }) throw EpubException("Chemin EPUB non sûr.")
             return value
         }
         /** Fail-closed pre-scan: Android's DOM factory does not implement Xerces security features. */
-        private fun xml(bytes: ByteArray): org.w3c.dom.Document {
+        internal fun xml(bytes: ByteArray): org.w3c.dom.Document {
             try {
                 if (bytes.size > 2 * 1024 * 1024) throw EpubException("XML EPUB trop volumineux.")
                 fun b(i: Int) = if (i < bytes.size) bytes[i].toInt() and 255 else -1
@@ -67,11 +67,11 @@ class EpubArchive(private val file: File) {
             } catch (e: EpubException) { throw e }
             catch (e: Exception) { throw EpubException("XML EPUB invalide ou non sûr.", e) }
         }
-        private fun nodes(parent: Element, name: String): List<Element> {
+        internal fun nodes(parent: Element, name: String): List<Element> {
             val list = parent.getElementsByTagNameNS("*", name)
             return (0 until list.length).mapNotNull { list.item(it) as? Element }
         }
-        private fun href(packagePath: String, href: String): String {
+        internal fun href(packagePath: String, href: String): String {
             try {
                 val relative = URI(href)
                 if (relative.isAbsolute || relative.rawAuthority != null || relative.rawQuery != null || relative.rawFragment != null || relative.path.startsWith('/') || relative.path.contains('\\')) throw EpubException("Ressource EPUB non sûre.")
@@ -82,7 +82,7 @@ class EpubArchive(private val file: File) {
         }
     }
 
-    private fun inspect(zip: ZipFile) {
+    internal fun inspect(zip: ZipFile) {
         if (!file.isFile || file.length() !in 1..MAX_ARCHIVE) throw EpubException("Fichier EPUB absent ou trop volumineux.")
         val seen = mutableSetOf<String>()
         var expanded = 0L
@@ -101,7 +101,7 @@ class EpubArchive(private val file: File) {
         }
         if (zip.getEntry("META-INF/encryption.xml") != null) throw EpubException("EPUB chiffré non pris en charge.")
     }
-    private fun read(zip: ZipFile, name: String): ByteArray {
+    internal fun read(zip: ZipFile, name: String): ByteArray {
         val entry = zip.getEntry(safePath(name)) ?: throw EpubException("Ressource EPUB absente : $name")
         if (entry.isDirectory || entry.size !in 0..MAX_ENTRY) throw EpubException("Ressource EPUB invalide.")
         val out = java.io.ByteArrayOutputStream()

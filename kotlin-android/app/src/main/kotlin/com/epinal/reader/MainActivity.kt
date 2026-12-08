@@ -35,12 +35,30 @@ class MainActivity : Activity() {
     private var legacyScan=0
     private var exportId:String? = null
     private var exportLegacy=false
+    private var automaticStatus:String?=null
     companion object { private const val PICK_BOOK = 7101;private const val EXPORT_BOOK=7102 }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         exportId=savedInstanceState?.getString("exportId");exportLegacy=savedInstanceState?.getBoolean("exportLegacy") ?: false
         showLibrary()
+        prepareFlutterCopies()
+    }
+    private fun prepareFlutterCopies() {
+        if(!AutomaticFlutterMigration.needsMigration(this)) return
+        automaticStatus="Préparation des copies Flutter : conservez l’application ouverte…";renderBooks()
+        io.execute {
+            val result=try {
+                val outcome=AutomaticFlutterMigration.run(applicationContext)
+                if(outcome==null) null else "Copies Flutter préparées : ${outcome.imported} ; en attente : ${outcome.pending} ; à vérifier : ${outcome.problems}."
+            } catch(e:Exception) {"Préparation automatique interrompue : ${e.message}. Données originales conservées ; ouvrez Préparer la migration Flutter pour réessayer."}
+            runOnUiThread {
+                if(!isFinishing && !isDestroyed) {
+                    automaticStatus=result
+                    showLibrary();refreshLegacyCopies()
+                }
+            }
+        }
     }
     override fun onSaveInstanceState(outState:Bundle) {
         outState.putString("exportId",exportId);outState.putBoolean("exportLegacy",exportLegacy);super.onSaveInstanceState(outState)
@@ -117,6 +135,7 @@ class MainActivity : Activity() {
         val filtered=all.filter { "${it.title} ${it.author}".contains(query,ignoreCase=true) }
         val legacyFiltered=legacyCopies.filter { "${it.book.title} ${it.book.author}".contains(query,ignoreCase=true) }
         list.addView(text("${filtered.size+legacyFiltered.size} livre(s)",12f))
+        automaticStatus?.let {list.addView(text(it,14f))}
         legacyProblem?.let {list.addView(text(it,14f))}
         if (filtered.isEmpty() && legacyFiltered.isEmpty()) {
             val legacy=getSharedPreferences("FlutterSharedPreferences",MODE_PRIVATE).getString("flutter.library.v2",null)

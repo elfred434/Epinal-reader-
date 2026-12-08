@@ -39,7 +39,7 @@ class MigrationActivity : Activity() {
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(18),dp(18),dp(18)) }
         root.addView(button("← Bibliothèque") { finish() })
         root.addView(TextView(this).apply { text="Préparation Flutter → Kotlin";textSize=22f })
-        root.addView(TextView(this).apply { text="Outils expérimentaux : les copies importées apparaissent dans la bibliothèque, sans modifier les originaux. Le lecteur expérimental reprend les positions et annotations compatibles ; certains parcours et opérations restent à valider." })
+        root.addView(TextView(this).apply { text="Les copies Flutter sont préparées automatiquement lorsque c’est possible et apparaissent dans la bibliothèque, sans modifier les originaux. Le lecteur expérimental reprend les positions et annotations compatibles ; certains parcours et opérations restent à valider." })
         status=TextView(this).apply { setPadding(0,dp(15),0,dp(15));text="Aucune opération lancée." };root.addView(status)
         backup=button("Créer une copie de sécurité") { confirmSnapshot() };root.addView(backup)
         inspect=button("Vérifier la copie") { inspectSnapshot() };root.addView(inspect)

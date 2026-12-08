@@ -67,19 +67,9 @@ def tap(text):
     x1,y1,x2,y2=find(text)
     adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
 
-tap('Préparer la migration Flutter')
-tap('Créer une copie de sécurité')
-tap('Créer')
-find('Copie vérifiée créée',contains=True)
-tap('Importer des copies EPUB')
-tap('Importer')
-find('Copies importées : 1',contains=True)
-tap('Voir les copies importées')
+# First launch copies and imports the retained Flutter library without deleting it.
+find('Ouvrir la copie Flutter · lecteur CFI',seconds=120)
 find('Livre conservé')
-adb('shell','input','keyevent','4')
-find('Préparation Flutter → Kotlin')
-tap('← Bibliothèque')
-find('Ouvrir la copie Flutter · lecteur CFI')
 print('Copie Flutter créée, importée et affichée dans la bibliothèque Android.')
 PY
 [[ "$old_file" == "$(adb shell sha256sum "$data/app_flutter/books/upgrade-fixture.epub" | awk '{print $1}')" ]]

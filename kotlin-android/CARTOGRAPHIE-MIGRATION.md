@@ -18,7 +18,7 @@
 | Source | Fonctionnalités à préserver | État Kotlin |
 |---|---|---|
 | `main.dart` | bibliothèque, recherche, tri/affichage, ouverture, menus, couverture, dernière lecture, import, export, actions et thème | bibliothèque/import/recherche rudimentaires et copies Flutter affichées après import ; actions et parité manquantes |
-| `storage.dart` | index livres, UUID, fichiers/couvertures, catégories, positions, annotations, suppression, romans en attente, édition précédente et journal de restauration | lecture d’index et copies vérifiées expérimentales ; bibliothèque native distincte, pas de migration complète ni activation |
+| `storage.dart` | index livres, UUID, fichiers/couvertures, catégories, positions, annotations, suppression, romans en attente, édition précédente et journal de restauration | lecture d’index et copies vérifiées expérimentales ; préparation automatique reprenable au premier lancement, bibliothèque native distincte, migration complète non validée |
 | `book_picker.dart` | choix d’un livre pour opérations | à porter |
 | `book_export.dart` | nom sûr et export EPUB | export SAF des livres natifs et copies Flutter, avec contrôle d’empreinte ; tests d’interface complets à ajouter |
 | `categories.dart` | créer, renommer, supprimer, affecter et filtrer les catégories | copie des catégories Flutter et classement séparé Kotlin : création, renommage, suppression et filtrage ; parcours testé sur émulateur, cas réels à poursuivre |

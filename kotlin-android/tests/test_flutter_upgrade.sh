@@ -77,8 +77,8 @@ def tap(text):
     adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
 
 # First launch copies and imports the retained Flutter library without deleting it.
+find('Livre conservé',seconds=120)
 find('Ouvrir la copie Flutter · lecteur CFI',seconds=120)
-find('Livre conservé')
 print('Copie Flutter créée, importée et affichée dans la bibliothèque Android.')
 PY
 [[ "$old_file" == "$(adb shell sha256sum "$data/app_flutter/books/upgrade-fixture.epub" | awk '{print $1}')" ]]

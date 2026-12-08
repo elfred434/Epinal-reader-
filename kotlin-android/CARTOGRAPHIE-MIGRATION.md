@@ -35,8 +35,8 @@
 | `book_update.dart` | comparaison d’éditions, conflits, construction d’édition mise à jour | moteur Kotlin conservateur et éditions immuables avec restauration ; intégration Android et cas réels à valider |
 | `book_update_review.dart` | revue et confirmation des conflits | revue Kotlin explicite ressource par ressource ; tests de bout en bout et parité à valider |
 | `novel_online.dart` | API, validation, HTML sûr, génération EPUB, cache, limite de débit, retries et concurrence | client, EPUB, cache et téléchargement partiels ; tester équivalence réelle et cas limites |
-| `novel_online_page.dart` | catalogue/recherche/filtres, favoris, détails, lecture de chapitre, historique, sauvegardes, livres en attente | catalogue simplifié ; la majorité des parcours reste à porter |
-| `novel_progress.dart` | chapitres lus, catégories/favoris, liste sauvegardée, historique, export/import de métadonnées | données sauvegardées brutes uniquement ; comportements absents |
+| `novel_online_page.dart` | catalogue/recherche/filtres, favoris, détails, lecture de chapitre, historique, sauvegardes, livres en attente | catalogue, catégories, chapitres et historique en Kotlin ; filtres avancés, cache de lecture et parité à poursuivre |
+| `novel_progress.dart` | chapitres lus, catégories/favoris, liste sauvegardée, historique, export/import de métadonnées | surcouche Kotlin amorcée depuis Flutter pour catégories, lectures, liste et historique ; export/import des métadonnées à porter |
 | `novel_text_export.dart` | export texte et lecture de chapitre local | à porter |
 | `background_download.dart` | journal de tâche, exécution en arrière-plan, notification, cache, reprise et résultat | service prototype ; récupération synthétique d’un nouveau roman et d’un roman Flutter en attente ; mises à jour de livres existants et cas réels manquants |
 | `operation_page.dart` | suivi, reprise, annulation, finalisation, confirmation d’édition | suivi/finalisation expérimentaux pour nouveaux livres et romans Flutter en attente ; autres cas manquants |

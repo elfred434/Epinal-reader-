@@ -13,6 +13,7 @@ import android.widget.TextView
 import com.epinal.core.NovelApi
 import com.epinal.core.Novel
 import com.epinal.core.NovelJobStore
+import com.epinal.core.NovelProgressStore
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -25,6 +26,9 @@ class CatalogActivity : Activity() {
     private var page = 1
     private var query = ""
     private var sequence = 0
+    private var savedView=false
+    private val progress by lazy {NovelProgressStore(File(filesDir,"novel-progress/progress.json"))}
+    private fun flutterPrefs():Map<String,*> = getSharedPreferences("FlutterSharedPreferences",MODE_PRIVATE).all
     private fun dp(n: Int) = (resources.displayMetrics.density * n).toInt()
     private fun button(label: String, action: () -> Unit) = Button(this).apply {
         text = label; isAllCaps = false; setOnClickListener { action() }
@@ -37,7 +41,11 @@ class CatalogActivity : Activity() {
         root.addView(TextView(this).apply { text = "Téléchargement expérimental : un seul roman à la fois, finalisation manuelle. Les livres existants ne sont pas mis à jour." })
         search = EditText(this).apply { hint = "Titre ou auteur"; setSingleLine(); filters = arrayOf(android.text.InputFilter.LengthFilter(80)) }
         root.addView(search)
-        root.addView(button("Rechercher") { query = search.text.toString().trim(); page = 1; load() })
+        root.addView(button("Rechercher") { query = search.text.toString().trim(); page = 1; savedView=false;load() })
+        val lists=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
+        lists.addView(button("Romans enregistrés") {savedView=true;load()},LinearLayout.LayoutParams(0,dp(50),1f))
+        lists.addView(button("Historique") {showHistory()},LinearLayout.LayoutParams(0,dp(50),1f))
+        root.addView(lists)
         status = TextView(this); root.addView(status)
         val navigation = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         navigation.addView(button("← Précédent") { if (page > 1) { page--; load() } }, LinearLayout.LayoutParams(0, dp(50), 1f))
@@ -51,18 +59,27 @@ class CatalogActivity : Activity() {
         val current = ++sequence
         val targetPage = page
         val targetQuery = query
+        val targetSavedView=savedView
         status.text = "Chargement de la page $targetPage…"
         results.removeAllViews()
         io.execute {
             try {
-                val books = NovelApi().browse(targetPage, targetQuery)
+                val state=progress.state(flutterPrefs())
+                val books = if(targetSavedView) state.saved.filter {"${it.title} ${it.author}".contains(targetQuery,ignoreCase=true)}
+                    else NovelApi().browse(targetPage, targetQuery)
                 runOnUiThread {
                     if (isFinishing || isDestroyed || current != sequence) return@runOnUiThread
-                    status.text = "Page $targetPage · ${books.size} résultat(s)"
+                    status.text = if(targetSavedView) "Romans enregistrés · ${books.size} résultat(s)" else "Page $targetPage · ${books.size} résultat(s)"
                     for (book in books) {
                         val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(12), dp(8), dp(12)) }
                         card.addView(TextView(this).apply { text = book.title; textSize = 18f })
                         card.addView(TextView(this).apply { text = "${book.author.ifBlank { "Auteur inconnu" }} · ${book.chapterCount} chapitre(s)" })
+                        card.addView(button("Chapitres") {startActivity(Intent(this,OnlineChaptersActivity::class.java)
+                            .putExtra("slug",book.slug).putExtra("title",book.title).putExtra("author",book.author)
+                            .putExtra("description",book.description).putExtra("count",book.chapterCount).putExtra("cover",book.coverUrl))})
+                        val category=state.categories[book.slug].orEmpty()
+                        val caption=mapOf("favorite" to "Favori","reading" to "En lecture","plan" to "À lire","finished" to "Terminé")[category] ?: "Non classé"
+                        card.addView(button("Catégorie · $caption") {classify(book)})
                         card.addView(button("Télécharger") { confirmDownload(book) })
                         results.addView(card)
                     }
@@ -73,6 +90,34 @@ class CatalogActivity : Activity() {
                 }
             }
         }
+    }
+    private fun showHistory() {
+        io.execute {
+            try {
+                val state=progress.state(flutterPrefs());val history=state.history
+                runOnUiThread {
+                    if(isFinishing || isDestroyed) return@runOnUiThread
+                    if(history.isEmpty()) {AlertDialog.Builder(this).setMessage("Aucun chapitre lu.").setPositiveButton("OK",null).show();return@runOnUiThread}
+                    AlertDialog.Builder(this).setTitle("Historique des chapitres")
+                        .setItems(history.map {"${it.title} · ${it.chapter}"}.toTypedArray()) {_,index ->
+                            val h=history[index];val book=state.saved.firstOrNull {it.slug==h.slug} ?: Novel(h.slug,h.title,h.author,"",0)
+                            startActivity(Intent(this,OnlineChaptersActivity::class.java).putExtra("slug",book.slug).putExtra("title",book.title)
+                                .putExtra("author",book.author).putExtra("description",book.description).putExtra("count",book.chapterCount)
+                                .putExtra("cover",book.coverUrl).putExtra("chapter",h.number))
+                        }.setNegativeButton("Fermer",null).show()
+                }
+            } catch(e:Exception) {runOnUiThread {if(!isFinishing && !isDestroyed) AlertDialog.Builder(this).setMessage("Historique indisponible : ${e.message}").setPositiveButton("OK",null).show()}}
+        }
+    }
+    private fun classify(book:Novel) {
+        val values=arrayOf("","favorite","reading","plan","finished")
+        val labels=arrayOf("Non classé","Favori","En lecture","À lire","Terminé")
+        AlertDialog.Builder(this).setTitle("Classer ${book.title}").setItems(labels) {_,which ->
+            io.execute {
+                try {progress.classify(book,values[which],flutterPrefs());runOnUiThread {if(!isFinishing && !isDestroyed) load()}}
+                catch(e:Exception) {runOnUiThread {if(!isFinishing && !isDestroyed) AlertDialog.Builder(this).setMessage("Enregistrement impossible : ${e.message}").setPositiveButton("OK",null).show()}}
+            }
+        }.setNegativeButton("Annuler",null).show()
     }
     private fun confirmDownload(book: Novel) {
         AlertDialog.Builder(this).setTitle("Télécharger ${book.title} ?")

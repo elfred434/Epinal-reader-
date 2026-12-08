@@ -1,7 +1,7 @@
 /* Experimental EPUB.js bridge. EPUB content runs in script-disabled sandboxed iframes. */
 (function () {
   'use strict';
-  let book, rendition, ready = false, generation = 0, transfer = null, readerFont=18, readerTheme=0;
+  let book, rendition, ready = false, generation = 0, transfer = null, readerFont=18, readerTheme=0, searchSerial=0;
   function send(event, data) {
     try { window.EpinalBridge.post(JSON.stringify({ event: event, data: data || {} })); } catch (_) {}
   }
@@ -26,7 +26,7 @@
     },
     open: function (initial, highlights) {
       const token = ++generation;
-      ready = false; transfer = null;
+      ready = false; transfer = null; searchSerial++;
       try {
         if (rendition) { try { rendition.destroy(); } catch (_) {} }
         if (book) { try { book.destroy(); } catch (_) {} }
@@ -60,6 +60,30 @@
           if (loc && loc.start && cfi(loc.start.cfi)) send('position', { cfi: loc.start.cfi });
         }).catch(function (error) { if (token === generation) send('error', { message: 'Position ou livre non lisible : ' + String(error).slice(0, 400) }); });
       } catch (error) { send('error', { message: String(error).slice(0, 500) }); }
+    },
+    search: function (query, token) {
+      if (!ready || typeof query !== 'string' || query.trim().length<2 || query.length>200 || typeof token !== 'string') return;
+      const currentBook=book, currentGeneration=generation, serial=++searchSerial;
+      const items=currentBook.spine.spineItems.slice(), hits=[];
+      let index=0, skipped=0, limited=false;
+      function next() {
+        if (currentGeneration!==generation || serial!==searchSerial) return Promise.resolve();
+        if (index>=items.length || hits.length>=200) {limited=limited || index<items.length;return Promise.resolve();}
+        const item=items[index++], alreadyLoaded=!!item.document;
+        return Promise.resolve().then(function () {return item.load(currentBook.load.bind(currentBook));}).then(function () {
+          const text=item.document && item.document.documentElement ? item.document.documentElement.textContent : null;
+          if (typeof text !== 'string' || text.length>200000) {skipped++;return;}
+          const found=item.find(query.trim());
+          for (const hit of found) {
+            if (hits.length>=200) {limited=true;break;}
+            if (hit && cfi(hit.cfi)) hits.push({cfi:hit.cfi,excerpt:String(hit.excerpt || '').slice(0,200)});
+          }
+        }).catch(function () {skipped++;}).then(function () {
+          if (!alreadyLoaded) {try {item.unload();} catch (_) {}}
+          return next();
+        });
+      }
+      next().then(function () {if(currentGeneration===generation && serial===searchSerial) send('searchResults',{token:token,items:hits,skipped:skipped,limited:limited});});
     },
     transferExport: function (target, token) {
       if (!ready || transfer || !cfi(target) || typeof token !== 'string') return;

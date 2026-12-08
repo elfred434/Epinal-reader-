@@ -18,6 +18,7 @@ function fakeBook() {
         annotations:{highlight(value){highlights.push(value);}, remove(value,type){calls.push(["remove",value,type]);}}, destroy(){}, next(){}, prev(){} };
       book.rendition=r; return r;
     }, destroy(){}, loaded:{navigation:Promise.resolve({toc:[]})},
+    load(){return Promise.resolve();},spine:{spineItems:[{document:{documentElement:{textContent:'chapitre et texte'}},load(){return Promise.resolve();},find(){return [{cfi:'epubcfi(/6/2!/4/2:4)',excerpt:'chapitre et texte'}];},unload(){}}]},
     locations:{generate(){return Promise.resolve();},percentageFromCfi(){return 0.5;}},
     getRange(target){return target.includes("/6/100") ? Promise.reject(new Error("not found")) : Promise.resolve({});},
     get resolve(){return resolveDisplay;}, get reject(){return rejectDisplay;}, handlers, highlights, calls
@@ -44,6 +45,8 @@ vm.createContext(context); vm.runInContext(script,context);
   assert.ok(messages.some(m=>m.event==='ready'));
   assert.ok(messages.some(m=>m.event==='position'));
   const before=first.calls.length; api.display('https://evil.invalid/a'); assert.equal(first.calls.length,before);
+  api.search('texte','search-1'); await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(messages.some(m=>m.event==='searchResults' && m.data.items.length===1 && m.data.token==='search-1'));
   api.transferExport(pos,'export-1'); await Promise.resolve(); await Promise.resolve();
   assert.ok(messages.some(m=>m.event==='transferExport' && m.data.cfi===pos && m.data.progress===0.5));
   api.transferImport(pos,'import-1'); await new Promise(resolve=>setImmediate(resolve));

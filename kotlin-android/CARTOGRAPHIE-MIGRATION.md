@@ -22,7 +22,7 @@
 | `book_picker.dart` | choix d’un livre pour opérations | à porter |
 | `book_export.dart` | nom sûr et export EPUB | export SAF des livres natifs et copies Flutter, avec contrôle d’empreinte ; tests d’interface complets à ajouter |
 | `categories.dart` | créer, renommer, supprimer, affecter et filtrer les catégories | copie des catégories Flutter et classement séparé Kotlin : création, renommage, suppression et filtrage ; parcours testé sur émulateur, cas réels à poursuivre |
-| `reader.dart` | lecture EPUB, CFI, progression, navigation, sélection, annotations, paramètres et interactions | lecteur minimal et lecteur EPUB.js CFI expérimental ; notes/signets originaux conservés, modification et suppression par surcouche Kotlin ; taille et thème repris des préférences Flutter puis modifiables ; tests réels et parité incomplète |
+| `reader.dart` | lecture EPUB, CFI, progression, navigation, sélection, annotations, paramètres et interactions | lecteur minimal et lecteur EPUB.js CFI expérimental ; notes/signets originaux conservés, modification et suppression par surcouche Kotlin ; taille et thème repris des préférences Flutter puis modifiables ; recherche textuelle limitée dans le lecteur ; tests réels et parité incomplète |
 | `reader_actions.dart` | menu des actions du lecteur | partiel |
 | `reading_mode.dart` | horizontal LTR/RTL, vertical, défilement continu, livre animé, gestes | à porter |
 | `reading_mode_picker.dart` | choix du mode de lecture | à porter |

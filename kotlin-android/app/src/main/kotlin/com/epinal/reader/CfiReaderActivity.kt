@@ -53,6 +53,7 @@ class CfiReaderActivity : Activity() {
     private var bookHash:String?=null
     private var transferToken:String?=null
     private var pendingTransfer:ReadingPositionCode?=null
+    private var searchToken:String?=null
     private var web:WebView?=null
     private var position:TextView?=null
     private var currentCfi=""
@@ -119,6 +120,7 @@ class CfiReaderActivity : Activity() {
         val utilities=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
         utilities.addView(button("Transférer la position") {transferMenu()},LinearLayout.LayoutParams(0,dp(50),1f))
         utilities.addView(button("Options de lecture") {readerOptions()},LinearLayout.LayoutParams(0,dp(50),1f))
+        utilities.addView(button("Rechercher") {searchBook()},LinearLayout.LayoutParams(0,dp(50),1f))
         root.addView(utilities)
         position=TextView(this).apply {text="Lecteur CFI expérimental · chargement…";setPadding(dp(8),0,0,0)};root.addView(position)
         val w=WebView(this)
@@ -152,6 +154,7 @@ class CfiReaderActivity : Activity() {
                         val c=data.optString("cfi")
                         if (loaded && validCfi(c)) {currentCfi=c;prefs.edit().putString("$legacyId.cfi",c).apply()}
                     }
+                    "searchResults" -> showSearchResults(data)
                     "transferExport" -> finishExport(data)
                     "transferImport" -> finishImport(data)
                     "transferError", "transferFatal" -> {
@@ -175,6 +178,37 @@ class CfiReaderActivity : Activity() {
                 }
             }
         }
+    }
+    private fun searchBook() {
+        if(!loaded) {toast("Le lecteur n’est pas prêt.");return}
+        val input=EditText(this).apply {hint="Mot ou phrase";setSingleLine(true);filters=arrayOf(android.text.InputFilter.LengthFilter(200))}
+        val dialog=AlertDialog.Builder(this).setTitle("Rechercher dans le livre").setView(input).setNegativeButton("Annuler",null).setPositiveButton("Rechercher",null).create()
+        dialog.setOnShowListener {dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val query=input.text.toString().trim()
+            if(query.length<2) {input.error="Saisissez au moins deux caractères.";return@setOnClickListener}
+            val token=UUID.randomUUID().toString();searchToken=token;dialog.dismiss();toast("Recherche dans le livre…")
+            js("window.epinal.search(${JSONObject.quote(query)},${JSONObject.quote(token)})")
+        }}
+        dialog.show()
+    }
+    private fun showSearchResults(data:JSONObject) {
+        val token=data.optString("token")
+        if(token!=searchToken) return
+        searchToken=null
+        val items=data.optJSONArray("items") ?: JSONArray();val captions=mutableListOf<String>();val targets=mutableListOf<String>()
+        for(i in 0 until minOf(items.length(),200)) {
+            val item=items.optJSONObject(i) ?: continue;val cfi=item.optString("cfi")
+            if(!validCfi(cfi)) continue
+            captions.add(item.optString("excerpt").take(200));targets.add(cfi)
+        }
+        val skipped=data.optInt("skipped").coerceAtLeast(0);val limited=data.optBoolean("limited")
+        val details=buildString {
+            append("${captions.size} résultat(s).")
+            if(limited) append(" Résultats limités à 200.")
+            if(skipped>0) append(" $skipped section(s) trop volumineuses ou illisibles ont été ignorées.")
+        }
+        if(captions.isEmpty()) {AlertDialog.Builder(this).setTitle("Recherche").setMessage(details).setPositiveButton("Fermer",null).show();return}
+        AlertDialog.Builder(this).setTitle("Recherche · $details").setItems(captions.toTypedArray()) {_,i->js("window.epinal.display(${JSONObject.quote(targets[i])})")}.setNegativeButton("Fermer",null).show()
     }
     private fun readerOptions() {
         if(!loaded || transferToken!=null) {toast("Le lecteur n’est pas prêt.");return}

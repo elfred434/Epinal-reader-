@@ -77,6 +77,12 @@ class NativeCfiReaderDeviceTest {
                 val end=SystemClock.uptimeMillis()+10000
                 while(SystemClock.uptimeMillis()<end && appearance.getInt("font",0)!=20) SystemClock.sleep(100)
                 assertEquals(20,appearance.getInt("font",0))
+                click("Rechercher")
+                val input=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000);assertNotNull(input)
+                input.text="second chapitre";click("Rechercher")
+                val hit=device.wait(Until.findObject(By.textContains("second chapitre particulier")),60000)
+                assertNotNull("La recherche doit trouver le chapitre",hit)
+                hit.click()
             }
             assertArrayEquals(bytes,library.file(book).readBytes())
             assertEquals(note,pref.getString("$key.notes",null))

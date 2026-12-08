@@ -3,6 +3,10 @@ package com.epinal.reader
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import android.widget.ImageView
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -36,6 +40,9 @@ class MainActivity : Activity() {
     private var exportId:String? = null
     private var exportLegacy=false
     private var automaticStatus:String?=null
+    private val covers=object:LruCache<String,Bitmap>(4*1024*1024) {
+        override fun sizeOf(key:String,value:Bitmap)=value.byteCount
+    }
     companion object { private const val PICK_BOOK = 7101;private const val EXPORT_BOOK=7102 }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -149,6 +156,11 @@ class MainActivity : Activity() {
         if(filtered.size+legacyFiltered.size>400) list.addView(text("Affichage limité aux 400 premiers résultats ; utilisez la recherche.",14f))
         legacyFiltered.take(400).forEach { item ->
             val card=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(12));setBackgroundColor(Color.WHITE)}
+            if(item.book.hasCover) {
+                val image=ImageView(this).apply {contentDescription="Couverture de ${item.book.title}";scaleType=ImageView.ScaleType.CENTER_CROP}
+                card.addView(image,LinearLayout.LayoutParams(dp(64),dp(88)))
+                loadLegacyCover(item.book.id,image)
+            }
             card.addView(text(item.book.title,17f));card.addView(text(item.book.author.ifBlank {"Auteur inconnu"},13f,0xff526d55.toInt()))
             if(item.nativeId!=null) {
                 card.addView(button("Ouvrir la copie Flutter · lecteur CFI") {startActivity(Intent(this,CfiReaderActivity::class.java).putExtra("legacyId",item.book.id))})
@@ -159,13 +171,31 @@ class MainActivity : Activity() {
         filtered.take((400-legacyFiltered.size).coerceAtLeast(0)).forEach { book ->
             val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(12),dp(14),dp(12)); setBackgroundColor(Color.WHITE); isClickable=true; isFocusable=true; contentDescription="Ouvrir ${book.title}"; setOnClickListener { openBook(book) } }
             card.addView(text(book.title,17f)); card.addView(text(book.author.ifBlank { "Auteur inconnu" },13f,0xff526d55.toInt()))
-            card.addView(button("Essayer le lecteur CFI") { startActivity(Intent(this,CfiReaderActivity::class.java).putExtra("bookId",book.id)) })
+            card.addView(button("Ouvrir le lecteur CFI") { startActivity(Intent(this,CfiReaderActivity::class.java).putExtra("bookId",book.id)) })
             card.addView(button("Exporter EPUB") {requestExport(book.id,book.title,false)})
             list.addView(card,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
         }
     }
+    private fun loadLegacyCover(id:String,image:ImageView) {
+        covers.get(id)?.let {image.setImageBitmap(it);return}
+        if(!Regex("^[A-Za-z0-9-]{1,128}$").matches(id)) return
+        io.execute {
+            try {
+                val file=File(filesDir,"legacy-snapshots/flutter-snapshot-v1/app_flutter/books/$id.jpg")
+                if(!file.isFile || file.length() !in 1..(12L*1024*1024)) return@execute
+                val bounds=BitmapFactory.Options().apply {inJustDecodeBounds=true}
+                BitmapFactory.decodeFile(file.absolutePath,bounds)
+                if(bounds.outWidth !in 1..16000 || bounds.outHeight !in 1..16000) return@execute
+                val size=dp(100).coerceAtLeast(1);var sample=1
+                while(bounds.outWidth/sample>size*2 || bounds.outHeight/sample>size*2) sample*=2
+                val decoded=BitmapFactory.decodeFile(file.absolutePath,BitmapFactory.Options().apply {inSampleSize=sample}) ?: return@execute
+                covers.put(id,decoded)
+                runOnUiThread {if(!isFinishing && !isDestroyed && image.isAttachedToWindow) image.setImageBitmap(decoded)}
+            } catch (_:Exception) { /* a damaged cover must never prevent reading */ }
+        }
+    }
     private fun openBook(book: NativeBook) {
-        startActivity(Intent(this,ReaderActivity::class.java).putExtra("bookId",book.id))
+        startActivity(Intent(this,CfiReaderActivity::class.java).putExtra("bookId",book.id))
     }
     private fun pickBook() {
         if (busy) return

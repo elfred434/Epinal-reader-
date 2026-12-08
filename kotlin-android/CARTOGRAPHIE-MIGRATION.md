@@ -1,6 +1,6 @@
 # Cartographie de migration Android Flutter → Kotlin
 
-État au commit `1d5fa40` (à réévaluer à chaque changement). Cette carte distingue code présent, démonstration partielle et parité vérifiée. Une copie conservée n’est pas une fonctionnalité migrée. La cible est l’application **test**, jamais la stable.
+État au commit `5d96887` (à réévaluer à chaque changement). Cette carte distingue code présent, démonstration partielle et parité vérifiée. Une copie conservée n’est pas une fonctionnalité migrée. La cible est l’application **test**, jamais la stable.
 
 ## Périmètre et architecture
 
@@ -21,7 +21,7 @@
 | `storage.dart` | index livres, UUID, fichiers/couvertures, catégories, positions, annotations, suppression, romans en attente, édition précédente et journal de restauration | lecture d’index et copies vérifiées expérimentales ; bibliothèque native distincte, pas de migration complète ni activation |
 | `book_picker.dart` | choix d’un livre pour opérations | à porter |
 | `book_export.dart` | nom sûr et export EPUB | export SAF des livres natifs et copies Flutter, avec contrôle d’empreinte ; tests d’interface complets à ajouter |
-| `categories.dart` | créer, renommer, supprimer, affecter et filtrer les catégories | copie des catégories Flutter et classement séparé Kotlin : création, renommage, suppression et filtrage ; validation sur appareil et cas réels à poursuivre |
+| `categories.dart` | créer, renommer, supprimer, affecter et filtrer les catégories | copie des catégories Flutter et classement séparé Kotlin : création, renommage, suppression et filtrage ; parcours testé sur émulateur, cas réels à poursuivre |
 | `reader.dart` | lecture EPUB, CFI, progression, navigation, sélection, annotations, paramètres et interactions | lecteur minimal et lecteur EPUB.js CFI expérimental ; parité incomplète |
 | `reader_actions.dart` | menu des actions du lecteur | partiel |
 | `reading_mode.dart` | horizontal LTR/RTL, vertical, défilement continu, livre animé, gestes | à porter |
@@ -30,8 +30,8 @@
 | `page_flip_layer.dart` | capture et animation du tournage de page | à porter / valider sur appareil |
 | `table_of_contents.dart` | sommaire hiérarchique, recherche normalisée, sélection | sommaire expérimental et recherche normalisée ; parité et tests d’interface complets manquants |
 | `settings_page.dart` | paramètres globaux et mises à jour | à porter |
-| `position_transfer.dart` | code `EPINAL1`, empreinte de l’édition, CFI, progression, contrôle et application sans écrasement sur erreur | codec Kotlin, génération et application vérifiée depuis le lecteur CFI ; test d’interface et parité à valider |
-| `position_transfer_dialogs.dart` | génération, copie et saisie de code | interface Kotlin implémentée ; test d’interface et cas réels à valider |
+| `position_transfer.dart` | code `EPINAL1`, empreinte de l’édition, CFI, progression, contrôle et application sans écrasement sur erreur | codec Kotlin, génération et application vérifiée depuis le lecteur CFI ; application testée sur émulateur, génération et cas réels à valider |
+| `position_transfer_dialogs.dart` | génération, copie et saisie de code | interface Kotlin implémentée ; application testée sur émulateur, génération et cas réels à valider |
 | `book_update.dart` | comparaison d’éditions, conflits, construction d’édition mise à jour | à porter ; ne jamais traiter une mise à jour comme un nouveau livre |
 | `book_update_review.dart` | revue et confirmation des conflits | à porter |
 | `novel_online.dart` | API, validation, HTML sûr, génération EPUB, cache, limite de débit, retries et concurrence | client, EPUB, cache et téléchargement partiels ; tester équivalence réelle et cas limites |
@@ -64,4 +64,4 @@ Flutter Android utilise `FlutterSharedPreferences` avec préfixe natif `flutter.
 
 ## Derniers essais connus
 
-Au commit `1d5fa40`, tests JVM/compilation : run 47919339629 ; tests Android sur émulateur : run 47919339675 ; candidat signé et mise à jour Flutter v6 → Kotlin v8 sur émulateur : run 47920298334. La transition vérifie la conservation des fichiers et des préférences ainsi que copie/import sur fixture synthétique. Elle ne valide pas la totalité des données ni le parcours réel de l’updater. Ces essais ne prouvent ni parité complète, ni absence de régression sur les données de l’utilisateur.
+Au commit `5d96887`, tests Android sur émulateur : run 48117916935, incluant classement de copies Flutter et application d’un code CFI sur un EPUB synthétique. Compilation/tests JVM au commit `77d164a` : run 48117842401. Au commit `5aebcdf`, mise à jour signée Flutter v6 → Kotlin v8 sur émulateur : run 48116866011. La transition vérifie la conservation des fichiers et des préférences ainsi que copie/import sur fixture synthétique. Elle ne valide pas la totalité des données ni le parcours réel de l’updater. Ces essais ne prouvent ni parité complète, ni absence de régression sur les données de l’utilisateur.

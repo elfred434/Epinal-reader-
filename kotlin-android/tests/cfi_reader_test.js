@@ -18,7 +18,7 @@ function fakeBook() {
       book.rendition=r; return r;
     }, destroy(){}, loaded:{navigation:Promise.resolve({toc:[]})},
     locations:{generate(){return Promise.resolve();},percentageFromCfi(){return 0.5;}},
-    getRange(){return Promise.resolve({});},
+    getRange(target){return target.includes("/6/100") ? Promise.reject(new Error("not found")) : Promise.resolve({});},
     get resolve(){return resolveDisplay;}, get reject(){return rejectDisplay;}, handlers, highlights, calls
   };
   instances.push(book); return book;
@@ -49,6 +49,13 @@ vm.createContext(context); vm.runInContext(script,context);
   assert.ok(messages.some(m=>m.event==='transferImport' && m.data.token==='import-1'));
   api.transferFinish('import-1',true);first.handlers.relocated({start:{cfi:pos}});
   assert.equal(messages.filter(m=>m.event==='position').length,blockedCount+1);
+  api.transferImport('epubcfi(/6/100!/4/2)','bad-import');
+  await new Promise(resolve=>setImmediate(resolve));
+  const beforeRestore=messages.filter(m=>m.event==='position').length;
+  first.handlers.relocated({start:{cfi:pos}});
+  assert.equal(messages.filter(m=>m.event==='position').length,beforeRestore);
+  first.resolve();await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(messages.some(m=>m.event==='transferError' && m.data.token==='bad-import'));
   api.open('epubcfi(/6/4!/4/2)',[]); const second=instances[1];
   second.reject(new Error('invalid cfi')); await Promise.resolve();await Promise.resolve();
   assert.ok(messages.some(m=>m.event==='error'));

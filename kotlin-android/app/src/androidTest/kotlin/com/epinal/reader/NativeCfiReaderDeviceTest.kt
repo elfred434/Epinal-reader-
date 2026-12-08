@@ -10,6 +10,11 @@ import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import java.util.regex.Pattern
 import com.epinal.core.Chapter
 import com.epinal.core.CollectedNovel
 import com.epinal.core.EpubBuilder
@@ -30,8 +35,11 @@ class NativeCfiReaderDeviceTest {
         val root=File(ctx.filesDir,"native-library")
         assertFalse("Le test exige une bibliothèque prototype vide",root.exists())
         val pref=ctx.getSharedPreferences("experimental-cfi-reader",Context.MODE_PRIVATE)
+        val appearance=ctx.getSharedPreferences("kotlin-reader-appearance",Context.MODE_PRIVATE)
+        assertTrue("Le test exige des options de lecture vides",appearance.all.isEmpty())
         var key=""
         try {
+            assertTrue(appearance.edit().putInt("font",24).putInt("theme",2).commit())
             val chapters=listOf(Chapter("1","Un"),Chapter("2","Deux"))
             val bytes=EpubBuilder.build(Novel("roman","Titre","Auteur","",2),CollectedNovel(chapters,mapOf("1" to listOf("Texte du premier chapitre"),"2" to listOf("Le second chapitre particulier"))))
             val library=NativeLibrary(root);val book=library.import(bytes.inputStream())
@@ -53,18 +61,29 @@ class NativeCfiReaderDeviceTest {
                 assertTrue("Lecteur non ouvert : $screen",ready)
                 val latch=CountDownLatch(1);var result=""
                 scenario.onActivity { activity ->
-                    views(activity.window.decorView).filterIsInstance<WebView>().single().evaluateJavascript("({text:Array.from(document.querySelectorAll('iframe')).map(x=>{try{return x.contentDocument.body.innerText}catch(e){return ''}}).join(' | '), highlights:document.querySelectorAll('[ref=hl]').length})") { value -> result=value ?: "";latch.countDown() }
+                    views(activity.window.decorView).filterIsInstance<WebView>().single().evaluateJavascript("({text:Array.from(document.querySelectorAll('iframe')).map(x=>{try{return x.contentDocument.body.innerText}catch(e){return ''}}).join(' | '), highlights:document.querySelectorAll('[ref=hl]').length, background:document.getElementById('viewer').style.backgroundColor})") { value -> result=value ?: "";latch.countDown() }
                 }
                 assertTrue(latch.await(20,TimeUnit.SECONDS))
                 val report=org.json.JSONObject(result)
                 assertTrue(report.getString("text").contains("second chapitre particulier",ignoreCase=true))
                 assertTrue(report.getInt("highlights")>0)
+                assertEquals("rgb(23, 23, 23)",report.getString("background"))
+                val device=UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+                fun click(label:String) {
+                    val item=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote(label)+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),30000)
+                    assertNotNull("Élément absent : $label",item);item.click()
+                }
+                click("Options de lecture");click("Taille du texte · 24");click("20")
+                val end=SystemClock.uptimeMillis()+10000
+                while(SystemClock.uptimeMillis()<end && appearance.getInt("font",0)!=20) SystemClock.sleep(100)
+                assertEquals(20,appearance.getInt("font",0))
             }
             assertArrayEquals(bytes,library.file(book).readBytes())
             assertEquals(note,pref.getString("$key.notes",null))
             assertTrue(pref.getString("$key.cfi","")!!.startsWith("epubcfi("))
         } finally {
             root.deleteRecursively()
+            appearance.edit().clear().commit()
             if(key.isNotEmpty()) pref.edit().remove("$key.cfi").remove("$key.notes").remove("$key.marks").commit()
         }
     }

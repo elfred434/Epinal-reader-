@@ -1,12 +1,29 @@
 /* Experimental EPUB.js bridge. EPUB content runs in script-disabled sandboxed iframes. */
 (function () {
   'use strict';
-  let book, rendition, ready = false, generation = 0, transfer = null;
+  let book, rendition, ready = false, generation = 0, transfer = null, readerFont=18, readerTheme=0;
   function send(event, data) {
     try { window.EpinalBridge.post(JSON.stringify({ event: event, data: data || {} })); } catch (_) {}
   }
   function cfi(value) { return typeof value === 'string' && value.length < 8192 && /^epubcfi\([\s\S]+\)$/.test(value); }
+  function applyAppearance() {
+    if (!rendition) return;
+    const colors=[['#ffffff','#1d1d1d'],['#f4ecd9','#43372a'],['#171717','#e8e8e8'],['#e9e4ce','#343a2e']][readerTheme];
+    document.documentElement.style.backgroundColor=colors[0];
+    document.body.style.backgroundColor=colors[0];
+    const viewer=document.getElementById('viewer');if(viewer) viewer.style.backgroundColor=colors[0];
+    rendition.themes.fontSize(readerFont+'px');
+    rendition.themes.override('background-color',colors[0],true);
+    rendition.themes.override('color',colors[1],true);
+    if (readerTheme===3) rendition.themes.override('line-height','1.7',true);
+    else rendition.themes.removeOverride('line-height');
+  }
   window.epinal = {
+    configure: function (font, theme) {
+      if (!Number.isInteger(font) || font<12 || font>36 || !Number.isInteger(theme) || theme<0 || theme>3) return;
+      readerFont=font;readerTheme=theme;
+      applyAppearance();
+    },
     open: function (initial, highlights) {
       const token = ++generation;
       ready = false; transfer = null;
@@ -20,6 +37,7 @@
           width: '100%', height: '100%', manager: 'continuous', flow: 'paginated',
           spread: 'none', allowScriptedContent: false, allowPopups: false
         });
+        applyAppearance();
         rendition.on('relocated', function (loc) {
           if (token === generation && ready && !transfer && loc && loc.start && cfi(loc.start.cfi)) send('position', { cfi: loc.start.cfi });
         });

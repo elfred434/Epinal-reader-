@@ -14,6 +14,7 @@ function fakeBook() {
       const r = { on(name,callback){ handlers[name]=callback; },
         display(value) { calls.push(['display',value]); return new Promise((resolve,reject)=>{resolveDisplay=resolve;rejectDisplay=reject;}); },
         currentLocation(){return {start:{cfi:'epubcfi(/6/2!/4/2:4)'}};},
+        themes:{fontSize(v){calls.push(['fontSize',v]);},override(k,v){calls.push(['style',k,v]);},removeOverride(k){calls.push(['removeStyle',k]);}},
         annotations:{highlight(value){highlights.push(value);}, remove(value,type){calls.push(["remove",value,type]);}}, destroy(){}, next(){}, prev(){} };
       book.rendition=r; return r;
     }, destroy(){}, loaded:{navigation:Promise.resolve({toc:[]})},
@@ -23,7 +24,7 @@ function fakeBook() {
   };
   instances.push(book); return book;
 }
-const context={window:{EpinalBridge:{post(raw){messages.push(JSON.parse(raw));}}},ePub:fakeBook,Promise,JSON,String,Array};
+const context={document:{documentElement:{style:{}},body:{style:{}},getElementById(){return {style:{}};}},window:{EpinalBridge:{post(raw){messages.push(JSON.parse(raw));}}},ePub:fakeBook,Promise,JSON,String,Array};
 vm.createContext(context); vm.runInContext(script,context);
 (async()=>{
   assert.equal(messages[0].event,'hostReady');
@@ -31,6 +32,9 @@ vm.createContext(context); vm.runInContext(script,context);
   api.open(pos,[note]);
   const first=instances[0];
   assert.equal(first.calls.find(x=>x[0]==='settings')[1].allowScriptedContent,false);
+  api.configure(24,2); assert.ok(first.calls.some(x=>x[0]==='fontSize' && x[1]==='24px'));
+  assert.ok(first.calls.some(x=>x[0]==='style' && x[1]==='background-color' && x[2]==='#171717'));
+  const old=first.calls.length;api.configure(100,99);assert.equal(first.calls.length,old);
   assert.equal(first.calls.find(x=>x[0]==='display')[1],pos);
   first.handlers.relocated({start:{cfi:pos}});
   assert.equal(messages.filter(m=>m.event==='position').length,0);

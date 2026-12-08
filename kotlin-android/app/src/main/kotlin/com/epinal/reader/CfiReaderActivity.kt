@@ -43,6 +43,9 @@ import java.util.concurrent.Executors
 class CfiReaderActivity : Activity() {
     private val io=Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("experimental-cfi-reader",Context.MODE_PRIVATE) }
+    private val appearancePrefs by lazy {getSharedPreferences("kotlin-reader-appearance",Context.MODE_PRIVATE)}
+    private var readerFont=18
+    private var readerTheme=0
     private var legacyId=""
     private var entry:ImportedLegacyEntry?=null
     private var archive:EpubArchive?=null
@@ -71,6 +74,11 @@ class CfiReaderActivity : Activity() {
         if(requestedLegacyId == null && (requestedNativeId == null || !Regex("^[a-f0-9]{64}$").matches(requestedNativeId))) {finish();return}
         // Keep existing legacy keys intact; native keys live in a different namespace.
         legacyId=if(requestedLegacyId != null) requestedLegacyId else "native.$requestedNativeId"
+        val flutter=getSharedPreferences("FlutterSharedPreferences",Context.MODE_PRIVATE).all
+        val oldFont=(flutter["flutter.reader.font"] as? Number)?.toInt() ?: 18
+        val oldTheme=(flutter["flutter.reader.theme"] as? Number)?.toInt() ?: 0
+        readerFont=(appearancePrefs.all["font"] as? Number)?.toInt()?.takeIf {it in 12..36} ?: oldFont.takeIf {it in 12..36} ?: 18
+        readerTheme=(appearancePrefs.all["theme"] as? Number)?.toInt()?.takeIf {it in 0..3} ?: oldTheme.takeIf {it in 0..3} ?: 0
         setContentView(TextView(this).apply {text="Vérification du livre et des données…";setPadding(dp(20),dp(20),dp(20),dp(20))})
         io.execute {
             try {
@@ -108,7 +116,10 @@ class CfiReaderActivity : Activity() {
         header.addView(button("←") {finish()});header.addView(button("Sommaire") {js("window.epinal.toc()")})
         header.addView(button("Notes") {showNotes()});header.addView(button("Signet") {bookmark()})
         root.addView(header)
-        root.addView(button("Transférer la position") {transferMenu()})
+        val utilities=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
+        utilities.addView(button("Transférer la position") {transferMenu()},LinearLayout.LayoutParams(0,dp(50),1f))
+        utilities.addView(button("Options de lecture") {readerOptions()},LinearLayout.LayoutParams(0,dp(50),1f))
+        root.addView(utilities)
         position=TextView(this).apply {text="Lecteur CFI expérimental · chargement…";setPadding(dp(8),0,0,0)};root.addView(position)
         val w=WebView(this)
         w.settings.javaScriptEnabled=true
@@ -126,7 +137,7 @@ class CfiReaderActivity : Activity() {
         root.addView(nav);setContentView(root);w.loadUrl("https://reader.epinal.invalid/reader/index.html")
     }
     private fun js(code:String) { web?.evaluateJavascript(code,null) }
-    private fun open(initial:String) { loaded=false;js("window.epinal.open(${JSONObject.quote(initial)},${initialHighlights})") }
+    private fun open(initial:String) { loaded=false;js("window.epinal.configure($readerFont,$readerTheme);window.epinal.open(${JSONObject.quote(initial)},${initialHighlights})") }
     private inner class Bridge {
         @JavascriptInterface fun post(raw:String) {
             if (raw.length>100_000) return
@@ -164,6 +175,28 @@ class CfiReaderActivity : Activity() {
                 }
             }
         }
+    }
+    private fun readerOptions() {
+        if(!loaded || transferToken!=null) {toast("Le lecteur n’est pas prêt.");return}
+        AlertDialog.Builder(this).setTitle("Options de lecture")
+            .setItems(arrayOf("Taille du texte · $readerFont", "Thème · ${arrayOf("Clair","Sépia","Sombre","Confort")[readerTheme]}")) {_,which->
+                if(which==0) {
+                    val sizes=(12..36 step 2).toList()
+                    AlertDialog.Builder(this).setTitle("Taille du texte").setSingleChoiceItems(sizes.map {"$it"}.toTypedArray(),sizes.indexOf(readerFont)) {dialog,index->
+                        val value=sizes[index]
+                        if(appearancePrefs.edit().putInt("font",value).commit()) {readerFont=value;js("window.epinal.configure($readerFont,$readerTheme)")}
+                        else toast("Enregistrement impossible.")
+                        dialog.dismiss()
+                    }.setNegativeButton("Annuler",null).show()
+                } else {
+                    val labels=arrayOf("Clair","Sépia","Sombre","Confort")
+                    AlertDialog.Builder(this).setTitle("Thème de lecture").setSingleChoiceItems(labels,readerTheme) {dialog,index->
+                        if(appearancePrefs.edit().putInt("theme",index).commit()) {readerTheme=index;js("window.epinal.configure($readerFont,$readerTheme)")}
+                        else toast("Enregistrement impossible.")
+                        dialog.dismiss()
+                    }.setNegativeButton("Annuler",null).show()
+                }
+            }.setNegativeButton("Fermer",null).show()
     }
     private fun transferMenu() {
         if(!loaded || transferToken!=null) {toast("Le lecteur n’est pas prêt.");return}

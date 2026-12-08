@@ -63,7 +63,11 @@ class EditionUpdatesTest {
             incoming.writeBytes(rewrite(incoming.readBytes(),mapOf("OEBPS/chapter-3.xhtml" to dup)))
             assertFailsWith<java.io.IOException> {EditionUpdates.compare(old,incoming)}
             assertFailsWith<java.io.IOException> {EditionUpdates.build(old,incoming,review,emptyMap(),dir.resolve("out.epub"))}
-            incoming.writeBytes(book(reversed=true))
+            val opf=EpubArchive(old).resource("OEBPS/content.opf").toString(Charsets.UTF_8)
+            val original="<itemref idref=\"c1\"/><itemref idref=\"c2\"/>"
+            val reversed="<itemref idref=\"c2\"/><itemref idref=\"c1\"/>"
+            assertTrue(opf.contains(original))
+            incoming.writeBytes(rewrite(old.readBytes(),mapOf("OEBPS/content.opf" to opf.replace(original,reversed))))
             assertFailsWith<java.io.IOException> {EditionUpdates.compare(old,incoming)}
             assertFalse(dir.resolve("out.epub").exists())
         } finally {dir.deleteRecursively()}

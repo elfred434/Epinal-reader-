@@ -10,6 +10,11 @@ import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import java.util.regex.Pattern
 import com.epinal.core.Chapter
 import com.epinal.core.CollectedNovel
 import com.epinal.core.EpubBuilder
@@ -95,13 +100,29 @@ class CfiReaderDeviceTest {
                 assertTrue("Le deuxième chapitre n’est pas affiché : $result",report.getString("text").contains("second chapitre particulier",ignoreCase=true))
                 assertTrue("Le surlignage d’origine n’a pas été restauré : $result",report.getInt("highlights")>0)
                 assertFalse("Un script contenu dans le livre a pu s’exécuter",report.getBoolean("attack"))
+                val device=UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+                fun click(label:String) {
+                    val item=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote(label)+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),30000)
+                    assertNotNull("Élément absent : $label",item);item.click()
+                }
+                click("Notes");click("Flutter · Le sec · Une note originale");click("Modifier la note")
+                val field=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000);assertNotNull(field);field.text="Note modifiée"
+                click("Enregistrer")
+                val deadline2=SystemClock.uptimeMillis()+15000
+                while(SystemClock.uptimeMillis()<deadline2 && !pref.getString("$id.notes","").orEmpty().contains("Note modifiée")) SystemClock.sleep(100)
+                assertTrue(pref.getString("$id.notes","").orEmpty().contains("Note modifiée"))
+                assertEquals("[0]",pref.getString("$id.hiddenHighlights",null))
+                click("Notes");click("Kotlin · Le sec · Note modifiée");click("Supprimer");click("Supprimer")
+                val deadline3=SystemClock.uptimeMillis()+15000
+                while(SystemClock.uptimeMillis()<deadline3 && pref.getString("$id.notes",null)!="[]") SystemClock.sleep(100)
+                assertEquals("[]",pref.getString("$id.notes",null))
             }
             assertArrayEquals(bytes,original.readBytes())
             assertEquals(initial,(com.epinal.core.TypedPreferences.decode(snapshot.resolve("preferences.json").readText())["flutter.library.v2"] as String).let { org.json.JSONArray(it).getJSONObject(0).getString("cfi") })
             assertTrue("La nouvelle position n’a pas été enregistrée",pref.getString("$id.cfi","")!!.startsWith("epubcfi("))
         } finally {
             source.deleteRecursively();snapshots.deleteRecursively();target.deleteRecursively()
-            pref.edit().remove("$id.cfi").remove("$id.notes").remove("$id.marks").commit()
+            pref.edit().remove("$id.cfi").remove("$id.notes").remove("$id.marks").remove("$id.hiddenHighlights").remove("$id.hiddenMarks").commit()
         }
     }
     @Test fun androidRejectsUtf16ExternalEntityDeclarations() {

@@ -22,6 +22,9 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.epinal.core.AnnotationChange
+import com.epinal.core.AnnotationOverlay
+import com.epinal.core.AnnotationRef
 import com.epinal.core.ChapterSearch
 import com.epinal.core.EpubArchive
 import com.epinal.core.ImportedLegacyEntry
@@ -59,7 +62,6 @@ class CfiReaderActivity : Activity() {
     private fun toast(s:String) { if (!isFinishing && !isDestroyed) Toast.makeText(this,s,Toast.LENGTH_LONG).show() }
     private fun button(s:String, f:()->Unit)=Button(this).apply {text=s;isAllCaps=false;setOnClickListener {f()} }
     private fun validCfi(s:String)=s.length in 10..8191 && s.startsWith("epubcfi(") && s.endsWith(")")
-    private fun decode(raw:String?):JSONArray = try { if (raw.isNullOrBlank()) JSONArray() else JSONArray(raw) } catch (_:Exception) { JSONArray() }
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         val requestedLegacyId=intent.getStringExtra("legacyId")
@@ -84,9 +86,9 @@ class CfiReaderActivity : Activity() {
                 val saved=prefs.getString("$legacyId.cfi",null)
                 val initial=saved ?: item?.book?.cfi.orEmpty()
                 val ranges=JSONArray()
-                val legacyNotes=decode(item?.highlights);val newNotes=decode(prefs.getString("$legacyId.notes",null))
-                for (array in listOf(legacyNotes,newNotes)) for (i in 0 until minOf(array.length(),2000)) {
-                    val c=array.optJSONObject(i)?.optString("cfi").orEmpty()
+                val visible=AnnotationOverlay(item?.highlights,prefs.getString("$legacyId.notes",null),prefs.getString("$legacyId.hiddenHighlights",null)).visible()
+                for (ref in visible.take(2000)) {
+                    val c=ref.value.optString("cfi")
                     if (validCfi(c)) ranges.put(c)
                 }
                 runOnUiThread {
@@ -270,39 +272,83 @@ class CfiReaderActivity : Activity() {
         }
         update();dialog.show()
     }
-    private fun append(key:String,value:JSONObject) {
-        val list=decode(prefs.getString("$legacyId.$key",null))
-        if (list.length()>=2000) {toast("Trop d’éléments enregistrés.");return}
-        list.put(value);prefs.edit().putString("$legacyId.$key",list.toString()).apply()
+    private fun annotations(note:Boolean):AnnotationOverlay {
+        val original=if(note) entry?.highlights else entry?.marks
+        val native=if(note) "notes" else "marks"
+        val hidden=if(note) "hiddenHighlights" else "hiddenMarks"
+        return AnnotationOverlay(original,prefs.getString("$legacyId.$native",null),prefs.getString("$legacyId.$hidden",null))
+    }
+    private fun saveAnnotation(note:Boolean,change:AnnotationChange):Boolean {
+        val native="$legacyId.${if(note) "notes" else "marks"}"
+        val hidden="$legacyId.${if(note) "hiddenHighlights" else "hiddenMarks"}"
+        val oldNative=prefs.getString(native,null);val oldHidden=prefs.getString(hidden,null)
+        val saved=prefs.edit().putString(native,change.nativeJson).putString(hidden,change.hiddenJson).commit()
+        if(!saved) {
+            val rollback=prefs.edit()
+            if(oldNative==null) rollback.remove(native) else rollback.putString(native,oldNative)
+            if(oldHidden==null) rollback.remove(hidden) else rollback.putString(hidden,oldHidden)
+            rollback.commit()
+            toast("Enregistrement impossible. Les annotations originales sont conservées.")
+        }
+        return saved
     }
     private fun bookmark() {
         if (!loaded || !validCfi(currentCfi)) {toast("Position pas encore disponible.");return}
-        append("marks",JSONObject().put("cfi",currentCfi).put("label","Signet Kotlin"));toast("Signet ajouté dans le prototype.")
+        try {
+            val overlay=annotations(false)
+            if(overlay.visible().any {it.value.optString("cfi")==currentCfi}) {toast("Un signet existe déjà à cette position.");return}
+            if(saveAnnotation(false,overlay.append(JSONObject().put("cfi",currentCfi).put("label","Signet")))) toast("Signet ajouté.")
+        } catch(e:Exception) {toast("Signet impossible : ${e.message}. Données conservées.")}
     }
     private fun addSelection() {
         if (!loaded || !validCfi(selectedCfi) || selectedText.isBlank()) {toast("Sélectionnez d’abord un passage.");return}
         val c=selectedCfi;val t=selectedText;val input=EditText(this).apply {hint="Note facultative";setLines(3)}
         AlertDialog.Builder(this).setTitle("Ajouter une note").setView(input).setNegativeButton("Annuler",null).setPositiveButton("Enregistrer") {_,_->
-            append("notes",JSONObject().put("cfi",c).put("text",t).put("note",input.text.toString().take(5000)))
-            js("window.epinal.highlight(${JSONObject.quote(c)})");selectedCfi="";selectedText=""
+            try {
+                val overlay=annotations(true)
+                if(overlay.visible().any {it.value.optString("cfi")==c}) {toast("Une note existe déjà pour ce passage ; modifiez-la depuis Notes.");return@setPositiveButton}
+                val change=overlay.append(JSONObject().put("cfi",c).put("text",t).put("note",input.text.toString().take(5000)))
+                if(saveAnnotation(true,change)) {js("window.epinal.highlight(${JSONObject.quote(c)})");selectedCfi="";selectedText=""}
+            } catch(e:Exception) {toast("Note impossible : ${e.message}. Données conservées.")}
         }.show()
     }
     private fun showNotes() {
-        val item=entry
-        val names=mutableListOf<String>();val targets=mutableListOf<String>()
-        fun add(raw:String?, isNote:Boolean, prefix:String) {
-            val list=decode(raw)
-            for(i in 0 until minOf(list.length(),500)) {
-                val v=list.optJSONObject(i) ?: continue;val c=v.optString("cfi")
-                if (!validCfi(c)) continue
-                val label=if (isNote) "${v.optString("text").take(100)} · ${v.optString("note").take(100)}" else v.optString("label","Signet").take(180)
-                names.add("$prefix $label");targets.add(c)
+        try {
+            val names=mutableListOf<String>();val refs=mutableListOf<Pair<Boolean,AnnotationRef>>()
+            for(note in listOf(false,true)) for(ref in annotations(note).visible().take(500)) {
+                val value=ref.value;val c=value.optString("cfi")
+                if(!validCfi(c)) continue
+                val label=if(note) "${value.optString("text").take(100)} · ${value.optString("note").take(100)}" else value.optString("label","Signet").take(180)
+                names.add("${if(ref.original) "Flutter" else "Kotlin"} · $label");refs.add(note to ref)
             }
-        }
-        add(item?.marks,false,"Flutter ·");add(item?.highlights,true,"Flutter ·")
-        add(prefs.getString("$legacyId.marks",null),false,"Kotlin ·");add(prefs.getString("$legacyId.notes",null),true,"Kotlin ·")
-        if(names.isEmpty()){toast("Aucun signet ou note disponible.");return}
-        AlertDialog.Builder(this).setTitle("Notes et signets").setItems(names.toTypedArray()) {_,i->js("window.epinal.display(${JSONObject.quote(targets[i])})")}.setNegativeButton("Fermer",null).show()
+            if(names.isEmpty()){toast("Aucun signet ou note disponible.");return}
+            AlertDialog.Builder(this).setTitle("Notes et signets").setItems(names.toTypedArray()) {_,i->annotationActions(refs[i].first,refs[i].second)}.setNegativeButton("Fermer",null).show()
+        } catch(e:Exception) {toast("Annotations illisibles : ${e.message}. Données conservées.")}
+    }
+    private fun annotationActions(note:Boolean,ref:AnnotationRef) {
+        val actions=if(note) arrayOf("Aller à la position","Modifier la note","Supprimer") else arrayOf("Aller à la position","Supprimer")
+        AlertDialog.Builder(this).setTitle(if(note) "Passage et note" else "Signet").setItems(actions) {_,index->
+            when(actions[index]) {
+                "Aller à la position" -> js("window.epinal.display(${JSONObject.quote(ref.value.optString("cfi"))})")
+                "Modifier la note" -> {
+                    val field=EditText(this).apply {setText(ref.value.optString("note"));setLines(3)}
+                    AlertDialog.Builder(this).setTitle("Modifier la note").setView(field).setNegativeButton("Annuler",null).setPositiveButton("Enregistrer") {_,_->
+                        try {if(saveAnnotation(true,annotations(true).editNote(ref,field.text.toString()))) toast("Note enregistrée.")}
+                        catch(e:Exception) {toast("Modification impossible : ${e.message}. Données conservées.")}
+                    }.show()
+                }
+                "Supprimer" -> AlertDialog.Builder(this).setTitle(if(note) "Supprimer ce passage ?" else "Supprimer ce signet ?")
+                    .setMessage("La copie Flutter originale reste conservée.").setNegativeButton("Annuler",null).setPositiveButton("Supprimer") {_,_->
+                        try {
+                            val c=ref.value.optString("cfi");val change=annotations(note).remove(ref)
+                            if(saveAnnotation(note,change)) {
+                                if(note && annotations(true).visible().none {it.value.optString("cfi")==c}) js("window.epinal.unhighlight(${JSONObject.quote(c)})")
+                                toast("Élément supprimé.")
+                            }
+                        } catch(e:Exception) {toast("Suppression impossible : ${e.message}. Données conservées.")}
+                    }.show()
+            }
+        }.setNegativeButton("Annuler",null).show()
     }
     override fun onDestroy() {web?.stopLoading();web?.removeJavascriptInterface("EpinalBridge");web?.destroy();web=null;io.shutdown();super.onDestroy()}
     private inner class Client:WebViewClient() {

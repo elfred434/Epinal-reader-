@@ -88,6 +88,7 @@
     previous: function () { if (ready && !transfer) rendition.prev(); },
     display: function (target) { if (ready && !transfer && typeof target === 'string' && target.length < 8192 && (cfi(target) || (!/^[a-z][a-z0-9+.-]*:/i.test(target) && !target.startsWith('//') && !target.includes('\\')))) rendition.display(target).catch(function (e) { send('error', {message:String(e).slice(0,500)}); }); },
     highlight: function (target) { if (ready && cfi(target)) { try { rendition.annotations.highlight(target, {}, null, 'hl', {fill:'#ffd84d','fill-opacity':'0.35'}); } catch (_) {} } },
+    unhighlight: function (target) { if (ready && cfi(target)) { try { rendition.annotations.remove(target, 'highlight'); } catch (_) {} } },
     toc: function () {
       if (!ready) return;
       book.loaded.navigation.then(function (nav) {

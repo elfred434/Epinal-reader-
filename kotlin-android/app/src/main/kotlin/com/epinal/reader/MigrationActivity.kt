@@ -19,7 +19,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /** Manual development-only preparation; never replaces or deletes Flutter data. */
-class MigrationActivity : Activity() {
+class MigrationActivity :ThemedActivity() {
     private val io=Executors.newSingleThreadExecutor()
     private lateinit var status:TextView
     private lateinit var backup:Button

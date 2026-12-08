@@ -29,7 +29,7 @@
 | `page_corner_painter.dart` | géométrie et dessin du coin de page | géométrie Kotlin testée ; dessin Android à valider visuellement |
 | `page_flip_layer.dart` | capture et animation du tournage de page | calque Android animé en mémoire ; validation sur appareils à poursuivre |
 | `table_of_contents.dart` | sommaire hiérarchique, recherche normalisée, sélection | sommaire expérimental et recherche normalisée ; parité et tests d’interface complets manquants |
-| `settings_page.dart` | paramètres globaux et mises à jour | à porter |
+| `settings_page.dart` | paramètres globaux et mises à jour | écran Kotlin avec apparence, catégories et accès aux mises à jour test ; tests Android à poursuivre |
 | `position_transfer.dart` | code `EPINAL1`, empreinte de l’édition, CFI, progression, contrôle et application sans écrasement sur erreur | codec Kotlin, génération et application vérifiée depuis le lecteur CFI ; application testée sur émulateur, génération et cas réels à valider |
 | `position_transfer_dialogs.dart` | génération, copie et saisie de code | interface Kotlin implémentée ; application testée sur émulateur, génération et cas réels à valider |
 | `book_update.dart` | comparaison d’éditions, conflits, construction d’édition mise à jour | moteur Kotlin conservateur et éditions immuables avec restauration ; intégration Android et cas réels à valider |

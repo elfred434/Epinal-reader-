@@ -20,7 +20,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /** Categories live in a Kotlin overlay; the original Flutter data is untouched. */
-class CategoriesActivity:Activity() {
+class CategoriesActivity:ThemedActivity() {
     private val io=Executors.newSingleThreadExecutor()
     private val store by lazy {CategoryStore(File(filesDir,"category-overlay/categories.json"))}
     private var seed:CategorySeed?=null

@@ -19,7 +19,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 /** Review each changed resource before switching a stable book identity to a new immutable edition. */
-class EditionUpdateActivity:Activity() {
+class EditionUpdateActivity:ThemedActivity() {
     private data class Target(val identity:String,val base:File,val hash:String,val title:String,val prefKey:String,val originalCfi:String?,val originalProgress:Double)
     private val io=Executors.newSingleThreadExecutor()
     private val store by lazy {EditionStore(File(filesDir,"edition-overlays"))}

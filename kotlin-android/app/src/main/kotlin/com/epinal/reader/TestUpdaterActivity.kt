@@ -20,7 +20,7 @@ import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 /** Test channel only; Android's installer always asks the user for confirmation. */
-class TestUpdaterActivity:Activity() {
+class TestUpdaterActivity:ThemedActivity() {
     private val io=Executors.newSingleThreadExecutor()
     private lateinit var status:TextView
     private lateinit var check:Button

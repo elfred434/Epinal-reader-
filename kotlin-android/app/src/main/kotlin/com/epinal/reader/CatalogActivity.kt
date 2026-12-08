@@ -18,7 +18,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /** Experimental catalog; only creation of new books is supported. */
-class CatalogActivity : Activity() {
+class CatalogActivity :ThemedActivity() {
     private val io = Executors.newFixedThreadPool(2)
     private lateinit var results: LinearLayout
     private lateinit var search: EditText

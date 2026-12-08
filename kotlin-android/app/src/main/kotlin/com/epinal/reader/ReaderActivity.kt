@@ -25,7 +25,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /** Minimal native reader; scripts and all external WebView requests are blocked. */
-class ReaderActivity : Activity() {
+class ReaderActivity :ThemedActivity() {
     private val io=Executors.newSingleThreadExecutor()
     private var book: NativeBook?=null
     private var positionKey: String?=null

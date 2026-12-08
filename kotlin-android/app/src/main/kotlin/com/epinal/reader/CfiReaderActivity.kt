@@ -42,7 +42,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 /** Experimental EPUB.js reader. Originals are never modified; do not use for stable upgrades yet. */
-class CfiReaderActivity : Activity() {
+class CfiReaderActivity :ThemedActivity() {
     private val io=Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("experimental-cfi-reader",Context.MODE_PRIVATE) }
     private val appearancePrefs by lazy {getSharedPreferences("kotlin-reader-appearance",Context.MODE_PRIVATE)}
@@ -134,7 +134,7 @@ class CfiReaderActivity : Activity() {
         }
     }
     private fun showReader() {
-        val root=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.WHITE)}
+        val root=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setBackgroundColor(Appearance.surface(this@CfiReaderActivity))}
         val header=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
         header.addView(button("←") {finish()});header.addView(button("Sommaire") {js("window.epinal.toc()")})
         header.addView(button("Notes") {showNotes()});header.addView(button("Signet") {bookmark()})

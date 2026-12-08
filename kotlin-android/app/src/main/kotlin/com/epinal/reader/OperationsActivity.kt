@@ -18,7 +18,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /** Experimental single-operation view. It does not mutate Flutter data. */
-class OperationsActivity : Activity() {
+class OperationsActivity :ThemedActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     private val store by lazy { NovelJobStore(File(filesDir, "native-operations")) }

@@ -21,7 +21,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /** Online chapter list and text reader; reading progress lives in the independent Kotlin overlay. */
-class OnlineChaptersActivity:Activity() {
+class OnlineChaptersActivity:ThemedActivity() {
     private val io=Executors.newSingleThreadExecutor()
     private val api=NovelApi()
     private val progress by lazy {NovelProgressStore(File(filesDir,"novel-progress/progress.json"))}

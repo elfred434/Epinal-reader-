@@ -30,7 +30,7 @@ import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 /** Isolated development app. It does not access another app's private storage. */
-class MainActivity : Activity() {
+class MainActivity :ThemedActivity() {
     private val library by lazy { NativeLibrary(File(filesDir, "native-library")) }
     private val io = Executors.newSingleThreadExecutor()
     private var query = ""
@@ -100,12 +100,12 @@ class MainActivity : Activity() {
         }
     }
     private fun dp(n: Int) = (resources.displayMetrics.density * n).toInt()
-    private fun text(value: String, size: Float, color: Int = 0xff1d2b22.toInt()) = TextView(this).apply { text=value; textSize=size; setTextColor(color) }
+    private fun text(value: String, size: Float, color: Int = Appearance.text(this)) = TextView(this).apply { text=value; textSize=size; setTextColor(color) }
     private fun button(label: String, action: () -> Unit) = Button(this).apply { text=label; isAllCaps=false; setOnClickListener { action() } }
     private fun message(value: String) { if (!isFinishing && !isDestroyed) Toast.makeText(this,value,Toast.LENGTH_LONG).show() }
 
     private fun showLibrary() {
-        val root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(0xfff7f7f2.toInt()) }
+        val root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Appearance.surface(this@MainActivity)) }
         val head = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(20),dp(24),dp(20),dp(18)); setBackgroundColor(0xff1d2b22.toInt()) }
         head.addView(text("ÉPINAL · PROTOTYPE KOTLIN",12f,0xffb2c8ad.toInt()))
         head.addView(text("Votre bibliothèque",26f,Color.WHITE))
@@ -121,6 +121,7 @@ class MainActivity : Activity() {
         val tools=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
         tools.addView(button("Catégories") {startActivity(Intent(this,CategoriesActivity::class.java))},LinearLayout.LayoutParams(0,dp(50),1f))
         tools.addView(button("Opérations") {startActivity(Intent(this,OperationsActivity::class.java))},LinearLayout.LayoutParams(0,dp(50),1f))
+        tools.addView(button("Paramètres") {startActivity(Intent(this,SettingsActivity::class.java))},LinearLayout.LayoutParams(0,dp(50),1f))
         root.addView(tools)
         val extra=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
         if(packageName=="com.epinal.reader.romanstest") extra.addView(button("Mises à jour test") {startActivity(Intent(this,TestUpdaterActivity::class.java))},LinearLayout.LayoutParams(0,dp(50),1f))
@@ -158,13 +159,13 @@ class MainActivity : Activity() {
         }
         if(filtered.size+legacyFiltered.size>400) list.addView(text("Affichage limité aux 400 premiers résultats ; utilisez la recherche.",14f))
         legacyFiltered.take(400).forEach { item ->
-            val card=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(12));setBackgroundColor(Color.WHITE)}
+            val card=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(12));setBackgroundColor(Appearance.card(this@MainActivity))}
             if(item.book.hasCover) {
                 val image=ImageView(this).apply {contentDescription="Couverture de ${item.book.title}";scaleType=ImageView.ScaleType.CENTER_CROP}
                 card.addView(image,LinearLayout.LayoutParams(dp(64),dp(88)))
                 loadLegacyCover(item.book.id,image)
             }
-            card.addView(text(item.book.title,17f));card.addView(text(item.book.author.ifBlank {"Auteur inconnu"},13f,0xff526d55.toInt()))
+            card.addView(text(item.book.title,17f));card.addView(text(item.book.author.ifBlank {"Auteur inconnu"},13f,Appearance.secondary(this)))
             if(item.nativeId!=null) {
                 card.addView(button("Ouvrir la copie Flutter · lecteur CFI") {startActivity(Intent(this,CfiReaderActivity::class.java).putExtra("legacyId",item.book.id))})
                 card.addView(button("Exporter la copie EPUB") {requestExport(item.book.id,item.book.title,true)})
@@ -174,8 +175,8 @@ class MainActivity : Activity() {
             list.addView(card,LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(10)})
         }
         filtered.take((400-legacyFiltered.size).coerceAtLeast(0)).forEach { book ->
-            val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(12),dp(14),dp(12)); setBackgroundColor(Color.WHITE); isClickable=true; isFocusable=true; contentDescription="Ouvrir ${book.title}"; setOnClickListener { openBook(book) } }
-            card.addView(text(book.title,17f)); card.addView(text(book.author.ifBlank { "Auteur inconnu" },13f,0xff526d55.toInt()))
+            val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(12),dp(14),dp(12)); setBackgroundColor(Appearance.card(this@MainActivity)); isClickable=true; isFocusable=true; contentDescription="Ouvrir ${book.title}"; setOnClickListener { openBook(book) } }
+            card.addView(text(book.title,17f)); card.addView(text(book.author.ifBlank { "Auteur inconnu" },13f,Appearance.secondary(this)))
             card.addView(button("Ouvrir le lecteur CFI") { startActivity(Intent(this,CfiReaderActivity::class.java).putExtra("bookId",book.id)) })
             card.addView(button("Exporter EPUB") {requestExport(book.id,book.title,false)})
             card.addView(button("Exporter en texte") {requestExport(book.id,book.title,false,true)})

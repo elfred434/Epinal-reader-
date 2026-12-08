@@ -15,7 +15,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /** Read-only access to copies; positions and CFI anchors are not restored. */
-class ImportedLegacyActivity : Activity() {
+class ImportedLegacyActivity :ThemedActivity() {
     private val io=Executors.newSingleThreadExecutor()
     private lateinit var list:LinearLayout
     private fun dp(n:Int)=(resources.displayMetrics.density*n).toInt()

@@ -18,7 +18,7 @@ class AnnotationOverlayTest {
         assertTrue(AnnotationOverlay(original,deleted.nativeJson,deleted.hiddenJson).visible().isEmpty())
     }
     @Test fun corruptedOrStaleDataIsNeverSilentlyOverwritten() {
-        for((native,hidden) in listOf("broken" to null,"[1]" to null,"[]" to "[9]")) {
+        for((native,hidden) in listOf("broken" to null,"" to null,"[1]" to null,"[]" to "[9]")) {
             try {AnnotationOverlay("[]",native,hidden);fail()} catch(_:java.io.IOException) {}
         }
         val old=AnnotationOverlay("[]","[{\"cfi\":\"one\"}]",null)

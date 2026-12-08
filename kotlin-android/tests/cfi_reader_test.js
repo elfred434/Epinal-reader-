@@ -14,7 +14,7 @@ function fakeBook() {
       const r = { on(name,callback){ handlers[name]=callback; },
         display(value) { calls.push(['display',value]); return new Promise((resolve,reject)=>{resolveDisplay=resolve;rejectDisplay=reject;}); },
         currentLocation(){return {start:{cfi:'epubcfi(/6/2!/4/2:4)'}};},
-        annotations:{highlight(value){highlights.push(value);}}, destroy(){}, next(){}, prev(){} };
+        annotations:{highlight(value){highlights.push(value);}, remove(value,type){calls.push(["remove",value,type]);}}, destroy(){}, next(){}, prev(){} };
       book.rendition=r; return r;
     }, destroy(){}, loaded:{navigation:Promise.resolve({toc:[]})},
     locations:{generate(){return Promise.resolve();},percentageFromCfi(){return 0.5;}},
@@ -36,6 +36,7 @@ vm.createContext(context); vm.runInContext(script,context);
   assert.equal(messages.filter(m=>m.event==='position').length,0);
   first.resolve(); await Promise.resolve(); await Promise.resolve();
   assert.deepEqual(first.highlights,[note]);
+  api.unhighlight(note);assert.deepEqual(first.calls.find(x=>x[0]==='remove'),['remove',note,'highlight']);
   assert.ok(messages.some(m=>m.event==='ready'));
   assert.ok(messages.some(m=>m.event==='position'));
   const before=first.calls.length; api.display('https://evil.invalid/a'); assert.equal(first.calls.length,before);

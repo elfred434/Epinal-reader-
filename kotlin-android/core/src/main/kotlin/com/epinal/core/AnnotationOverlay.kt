@@ -9,7 +9,7 @@ data class AnnotationRef(val original:Boolean,val index:Int,val value:JSONObject
 data class AnnotationChange(val nativeJson:String,val hiddenJson:String)
 class AnnotationOverlay(legacyJson:String?,nativeJson:String?,hiddenJson:String?) {
     private fun array(raw:String?):JSONArray {
-        if(raw==null || raw.isBlank()) return JSONArray()
+        if(raw==null) return JSONArray()
         if(raw.length>10*1024*1024) throw IOException("Annotations trop volumineuses.")
         try {return JSONArray(raw)} catch(e:Exception) {throw IOException("Annotations illisibles ; données conservées.",e)}
     }

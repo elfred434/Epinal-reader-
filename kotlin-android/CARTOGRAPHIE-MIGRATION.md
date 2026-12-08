@@ -30,8 +30,8 @@
 | `page_flip_layer.dart` | capture et animation du tournage de page | à porter / valider sur appareil |
 | `table_of_contents.dart` | sommaire hiérarchique, recherche normalisée, sélection | sommaire expérimental et recherche normalisée ; parité et tests d’interface complets manquants |
 | `settings_page.dart` | paramètres globaux et mises à jour | à porter |
-| `position_transfer.dart` | code `EPINAL1`, empreinte de l’édition, CFI, progression, contrôle et application sans écrasement sur erreur | codec Kotlin et contrôle de l’empreinte implémentés ; application à la bibliothèque et échange sur appareil à porter |
-| `position_transfer_dialogs.dart` | génération, copie et saisie de code | à porter |
+| `position_transfer.dart` | code `EPINAL1`, empreinte de l’édition, CFI, progression, contrôle et application sans écrasement sur erreur | codec Kotlin, génération et application vérifiée depuis le lecteur CFI ; test d’interface et parité à valider |
+| `position_transfer_dialogs.dart` | génération, copie et saisie de code | interface Kotlin implémentée ; test d’interface et cas réels à valider |
 | `book_update.dart` | comparaison d’éditions, conflits, construction d’édition mise à jour | à porter ; ne jamais traiter une mise à jour comme un nouveau livre |
 | `book_update_review.dart` | revue et confirmation des conflits | à porter |
 | `novel_online.dart` | API, validation, HTML sûr, génération EPUB, cache, limite de débit, retries et concurrence | client, EPUB, cache et téléchargement partiels ; tester équivalence réelle et cas limites |

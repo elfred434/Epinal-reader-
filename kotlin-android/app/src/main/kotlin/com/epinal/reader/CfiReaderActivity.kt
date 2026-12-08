@@ -3,6 +3,8 @@ package com.epinal.reader
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -31,6 +33,7 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.Executors
 
 /** Experimental EPUB.js reader. Originals are never modified; do not use for stable upgrades yet. */
@@ -40,6 +43,10 @@ class CfiReaderActivity : Activity() {
     private var legacyId=""
     private var entry:ImportedLegacyEntry?=null
     private var archive:EpubArchive?=null
+    private var bookFile:File?=null
+    private var bookHash:String?=null
+    private var transferToken:String?=null
+    private var pendingTransfer:ReadingPositionCode?=null
     private var web:WebView?=null
     private var position:TextView?=null
     private var currentCfi=""
@@ -84,7 +91,7 @@ class CfiReaderActivity : Activity() {
                 }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    entry=item;archive=epub;initialCfi=initial;initialHighlights=ranges;showReader()
+                    entry=item;archive=epub;bookFile=file;bookHash=id;initialCfi=initial;initialHighlights=ranges;showReader()
                 }
             } catch(e:Exception) {runOnUiThread {
                 if (!isFinishing && !isDestroyed) setContentView(TextView(this).apply {
@@ -99,6 +106,7 @@ class CfiReaderActivity : Activity() {
         header.addView(button("←") {finish()});header.addView(button("Sommaire") {js("window.epinal.toc()")})
         header.addView(button("Notes") {showNotes()});header.addView(button("Signet") {bookmark()})
         root.addView(header)
+        root.addView(button("Transférer la position") {transferMenu()})
         position=TextView(this).apply {text="Lecteur CFI expérimental · chargement…";setPadding(dp(8),0,0,0)};root.addView(position)
         val w=WebView(this)
         w.settings.javaScriptEnabled=true
@@ -131,6 +139,15 @@ class CfiReaderActivity : Activity() {
                         val c=data.optString("cfi")
                         if (loaded && validCfi(c)) {currentCfi=c;prefs.edit().putString("$legacyId.cfi",c).apply()}
                     }
+                    "transferExport" -> finishExport(data)
+                    "transferImport" -> finishImport(data)
+                    "transferError", "transferFatal" -> {
+                        if(data.optString("token")==transferToken) {
+                            transferToken=null;pendingTransfer=null
+                            if(event.optString("event")=="transferFatal") loaded=false
+                            toast("Transfert impossible : ${data.optString("message").take(300)}. Position conservée.")
+                        }
+                    }
                     "selection" -> {
                         val c=data.optString("cfi");val t=data.optString("text").take(5000)
                         if (loaded && validCfi(c) && t.isNotBlank()) {selectedCfi=c;selectedText=t;toast("Passage sélectionné : utilisez Ajouter une note.")}
@@ -145,6 +162,79 @@ class CfiReaderActivity : Activity() {
                 }
             }
         }
+    }
+    private fun transferMenu() {
+        if(!loaded || transferToken!=null) {toast("Le lecteur n’est pas prêt.");return}
+        AlertDialog.Builder(this).setTitle("Transférer la position")
+            .setItems(arrayOf("Créer un code", "Utiliser un code")) {_,which-> if(which==0) createTransfer() else enterTransfer()}
+            .setNegativeButton("Annuler",null).show()
+    }
+    private fun createTransfer() {
+        val cfi=currentCfi
+        if(!validCfi(cfi) || cfi.length>4096) {toast("Avancez d’abord dans le livre.");return}
+        val token=UUID.randomUUID().toString();transferToken=token
+        toast("Calcul de la progression du livre…")
+        js("window.epinal.transferExport(${JSONObject.quote(cfi)},${JSONObject.quote(token)})")
+    }
+    private fun finishExport(data:JSONObject) {
+        val token=data.optString("token");if(token!=transferToken || pendingTransfer!=null) return
+        val cfi=data.optString("cfi");val progress=data.optDouble("progress",Double.NaN);val file=bookFile
+        if(file==null || !validCfi(cfi) || !progress.isFinite() || progress !in 0.0..1.0) {transferToken=null;toast("Position invalide.");return}
+        io.execute {
+            try {
+                val hash=ReadingPositionCode.hashFile(file)
+                if(hash!=bookHash) throw IllegalStateException("Le livre a changé depuis son ouverture.")
+                val code=ReadingPositionCode(hash,cfi,progress).encode()
+                runOnUiThread {
+                    if(isFinishing || isDestroyed || transferToken!=token) return@runOnUiThread
+                    transferToken=null
+                    val field=EditText(this).apply {setText(code);setTextIsSelectable(true);setMinLines(3);setMaxLines(6)}
+                    AlertDialog.Builder(this).setTitle("Code de lecture").setMessage("Utilisez exactement le même fichier EPUB sur l’autre appareil.").setView(field)
+                        .setNegativeButton("Fermer",null).setPositiveButton("Copier") {_,_->
+                            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Position de lecture",code));toast("Code copié.")
+                        }.show()
+                }
+            } catch(e:Exception) {runOnUiThread {if(!isFinishing && !isDestroyed && transferToken==token) {transferToken=null;toast("Code impossible : ${e.message}")}}}
+        }
+    }
+    private fun enterTransfer() {
+        val field=EditText(this).apply {hint="Code EPINAL1";setMinLines(3);setMaxLines(6)}
+        AlertDialog.Builder(this).setTitle("Utiliser un code de lecture").setView(field).setNegativeButton("Annuler",null)
+            .setPositiveButton("Vérifier") {_,_->
+                val raw=field.text.toString();val token=UUID.randomUUID().toString();val file=bookFile
+                if(file==null || transferToken!=null) {toast("Livre indisponible.");return@setPositiveButton}
+                transferToken=token;toast("Vérification du code et du livre…")
+                io.execute {
+                    try {
+                        val code=ReadingPositionCode.decode(raw).verifyFile(file)
+                        if(code.epubHash!=bookHash) throw IllegalStateException("Le livre a changé depuis son ouverture.")
+                        runOnUiThread {
+                            if(isFinishing || isDestroyed || transferToken!=token) return@runOnUiThread
+                            AlertDialog.Builder(this).setTitle("Appliquer cette position ?")
+                                .setMessage("Progression du code : ${"%.1f".format(code.progress*100)} %. La position actuelle sera remplacée après vérification.")
+                                .setNegativeButton("Annuler") {_,_->transferToken=null}
+                                .setOnCancelListener {transferToken=null}
+                                .setPositiveButton("Appliquer") {_,_->pendingTransfer=code;js("window.epinal.transferImport(${JSONObject.quote(code.cfi)},${JSONObject.quote(token)})")}.show()
+                        }
+                    } catch(e:Exception) {runOnUiThread {if(!isFinishing && !isDestroyed && transferToken==token) {transferToken=null;toast("Code refusé : ${e.message}. Position conservée.")}}}
+                }
+            }.show()
+    }
+    private fun finishImport(data:JSONObject) {
+        val token=data.optString("token");val code=pendingTransfer
+        if(token!=transferToken || code==null) return
+        val cfiKey="$legacyId.cfi";val progressKey="$legacyId.progress"
+        val oldCfi=prefs.getString(cfiKey,null);val oldProgress=prefs.getString(progressKey,null)
+        val ok=prefs.edit().putString(cfiKey,code.cfi).putString(progressKey,code.progress.toString()).commit()
+        if(ok) {currentCfi=code.cfi;initialCfi=code.cfi;toast("Position appliquée.")}
+        else {
+            val restore=prefs.edit()
+            if(oldCfi==null) restore.remove(cfiKey) else restore.putString(cfiKey,oldCfi)
+            if(oldProgress==null) restore.remove(progressKey) else restore.putString(progressKey,oldProgress)
+            restore.commit();toast("Enregistrement impossible ; position précédente conservée.")
+        }
+        js("window.epinal.transferFinish(${JSONObject.quote(token)},$ok)")
+        pendingTransfer=null;transferToken=null
     }
     private fun showToc(items:JSONArray) {
         val targets=mutableListOf<String>();val labels=mutableListOf<String>()

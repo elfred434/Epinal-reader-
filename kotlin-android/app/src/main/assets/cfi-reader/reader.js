@@ -1,7 +1,7 @@
 /* Experimental EPUB.js bridge. EPUB content runs in script-disabled sandboxed iframes. */
 (function () {
   'use strict';
-  let book, rendition, ready = false, generation = 0;
+  let book, rendition, ready = false, generation = 0, transfer = null;
   function send(event, data) {
     try { window.EpinalBridge.post(JSON.stringify({ event: event, data: data || {} })); } catch (_) {}
   }
@@ -9,7 +9,7 @@
   window.epinal = {
     open: function (initial, highlights) {
       const token = ++generation;
-      ready = false;
+      ready = false; transfer = null;
       try {
         if (rendition) { try { rendition.destroy(); } catch (_) {} }
         if (book) { try { book.destroy(); } catch (_) {} }
@@ -21,7 +21,7 @@
           spread: 'none', allowScriptedContent: false, allowPopups: false
         });
         rendition.on('relocated', function (loc) {
-          if (token === generation && ready && loc && loc.start && cfi(loc.start.cfi)) send('position', { cfi: loc.start.cfi });
+          if (token === generation && ready && !transfer && loc && loc.start && cfi(loc.start.cfi)) send('position', { cfi: loc.start.cfi });
         });
         rendition.on('selected', function (range, contents) {
           try {
@@ -43,9 +43,50 @@
         }).catch(function (error) { if (token === generation) send('error', { message: 'Position ou livre non lisible : ' + String(error).slice(0, 400) }); });
       } catch (error) { send('error', { message: String(error).slice(0, 500) }); }
     },
-    next: function () { if (ready) rendition.next(); },
-    previous: function () { if (ready) rendition.prev(); },
-    display: function (target) { if (ready && typeof target === 'string' && target.length < 8192 && (cfi(target) || (!/^[a-z][a-z0-9+.-]*:/i.test(target) && !target.startsWith('//') && !target.includes('\\')))) rendition.display(target).catch(function (e) { send('error', {message:String(e).slice(0,500)}); }); },
+    transferExport: function (target, token) {
+      if (!ready || transfer || !cfi(target) || typeof token !== 'string') return;
+      const currentGeneration = generation, currentBook = book;
+      Promise.resolve(currentBook.locations.generate(1600)).then(function () {
+        if (generation !== currentGeneration) return;
+        const progress = currentBook.locations.percentageFromCfi(target);
+        if (typeof progress !== 'number' || !Number.isFinite(progress) || progress < 0 || progress > 1) throw new Error('Progression indisponible');
+        send('transferExport', {token:token, cfi:target, progress:progress});
+      }).catch(function (e) {if (generation === currentGeneration) send('transferError',{token:token,message:String(e).slice(0,300)});});
+    },
+    transferImport: function (target, token) {
+      if (!ready || transfer || !cfi(target) || typeof token !== 'string') return;
+      const currentGeneration=generation, loc=rendition.currentLocation();
+      transfer={token:token, previous:loc && loc.start && cfi(loc.start.cfi) ? loc.start.cfi : ''};
+      Promise.resolve().then(function () { return book.getRange(target); }).then(function (range) {
+        if (!range) throw new Error('Position introuvable dans le livre');
+        return rendition.display(target);
+      }).then(function () {
+        if (currentGeneration === generation && transfer && transfer.token === token) send('transferImport',{token:token});
+      }).catch(function (e) {
+        if (currentGeneration === generation && transfer && transfer.token === token) {
+          const previous=transfer.previous;
+          if (!previous) { ready=false; transfer=null; send('transferFatal',{token:token,message:String(e).slice(0,300)}); return; }
+          Promise.resolve(rendition.display(previous)).then(function () {
+            if (currentGeneration === generation && transfer && transfer.token === token) {transfer=null;send('transferError',{token:token,message:String(e).slice(0,300)});}
+          }).catch(function () {
+            if (currentGeneration === generation && transfer && transfer.token === token) {ready=false;transfer=null;send('transferFatal',{token:token,message:'Impossible de restaurer la position précédente.'});}
+          });
+        }
+      });
+    },
+    transferFinish: function (token, accepted) {
+      if (!transfer || transfer.token !== token) return;
+      const previous=transfer.previous, currentGeneration=generation;
+      if (accepted || !previous) {transfer=null;return;}
+      Promise.resolve(rendition.display(previous)).then(function () {
+        if(currentGeneration === generation && transfer && transfer.token === token) transfer=null;
+      }).catch(function () {
+        if(currentGeneration === generation && transfer && transfer.token === token) {ready=false;transfer=null;send('transferFatal',{token:token,message:'Impossible de restaurer la position précédente.'});}
+      });
+    },
+    next: function () { if (ready && !transfer) rendition.next(); },
+    previous: function () { if (ready && !transfer) rendition.prev(); },
+    display: function (target) { if (ready && !transfer && typeof target === 'string' && target.length < 8192 && (cfi(target) || (!/^[a-z][a-z0-9+.-]*:/i.test(target) && !target.startsWith('//') && !target.includes('\\')))) rendition.display(target).catch(function (e) { send('error', {message:String(e).slice(0,500)}); }); },
     highlight: function (target) { if (ready && cfi(target)) { try { rendition.annotations.highlight(target, {}, null, 'hl', {fill:'#ffd84d','fill-opacity':'0.35'}); } catch (_) {} } },
     toc: function () {
       if (!ready) return;

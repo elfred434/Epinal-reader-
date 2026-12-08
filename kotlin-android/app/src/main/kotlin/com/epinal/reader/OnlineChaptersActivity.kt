@@ -12,6 +12,11 @@ import com.epinal.core.Chapter
 import com.epinal.core.Novel
 import com.epinal.core.NovelApi
 import com.epinal.core.NovelProgressStore
+import com.epinal.core.LegacyImportedIndex
+import com.epinal.core.NativeLibrary
+import com.epinal.core.EditionStore
+import com.epinal.core.NovelText
+import com.epinal.core.ReadingPositionCode
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -45,11 +50,30 @@ class OnlineChaptersActivity:Activity() {
     private fun header(back:()->Unit) {
         root.removeAllViews();root.addView(button("← Retour",back));root.addView(TextView(this).apply {text=book.title;textSize=22f})
     }
+    /** Resolve only unambiguous Flutter links; original and active edition hashes are checked. */
+    private fun localEdition():Pair<File,String>? {
+        val snapshot=File(filesDir,"legacy-snapshots/flutter-snapshot-v1")
+        if(!snapshot.isDirectory) return null
+        val target=File(filesDir,"legacy-import");val link=prefs()["flutter.novelreader.book.${book.slug}"] as? String
+        val matches=LegacyImportedIndex.read(snapshot,target).filter {it.book.onlineSlug==book.slug || (link!=null && it.book.id==link)}
+        if(matches.size>1) throw IllegalStateException("Plusieurs copies locales correspondent à ce roman.")
+        val entry=matches.singleOrNull() ?: return null
+        val id=entry.nativeId ?: return null
+        val library=NativeLibrary(File(target,"native-library"));val native=library.books().firstOrNull {it.id==id} ?: return null
+        val current=EditionStore(File(filesDir,"edition-overlays")).current("legacy:${entry.book.id}",library.file(native),id)
+        return current.file to current.hash
+    }
     private fun loadChapters() {
         val current=++serial;header {finish()};val status=TextView(this).apply {text="Chargement des chapitres…"};root.addView(status)
         io.execute {
             try {
-                val found=api.chapters(book.slug);val read=progress.state(prefs()).reads[book.slug].orEmpty()
+                val found=try {api.chapters(book.slug)} catch(network:Exception) {
+                    val local=localEdition() ?: throw network
+                    val list=NovelText.chapters(local.first)
+                    if(ReadingPositionCode.hashFile(local.first)!=local.second) throw IllegalStateException("Copie locale modifiée.")
+                    list
+                }
+                val read=progress.state(prefs()).reads[book.slug].orEmpty()
                 runOnUiThread {if(current==serial && !isFinishing && !isDestroyed) {
                     chapters=found
                     val requested=requestedChapter;requestedChapter=null
@@ -89,11 +113,17 @@ class OnlineChaptersActivity:Activity() {
         val current=++serial;header {loadChapters()};val status=TextView(this).apply {text="Chargement : ${chapter.title}…"};root.addView(status)
         io.execute {
             try {
-                val paragraphs=api.content(book.slug,chapter)
+                var local=false
+                val paragraphs=try {api.content(book.slug,chapter)} catch(network:Exception) {
+                    val edition=localEdition() ?: throw network
+                    val found=NovelText.chapter(edition.first,chapter.number) ?: throw network
+                    if(ReadingPositionCode.hashFile(edition.first)!=edition.second) throw IllegalStateException("Copie locale modifiée.")
+                    local=true;found
+                }
                 var count=0
                 val text=paragraphs.joinToString("\n\n") {html ->
                     count+=html.length;if(count>4*1024*1024) throw IllegalStateException("Chapitre trop volumineux.")
-                    @Suppress("DEPRECATION") Html.fromHtml(html,Html.FROM_HTML_MODE_COMPACT).toString().trim()
+                    if(local) html else Html.fromHtml(html,Html.FROM_HTML_MODE_COMPACT).toString().trim()
                 }
                 if(text.isBlank()) throw IllegalStateException("Chapitre vide.")
                 if(current!=serial || isFinishing || isDestroyed) return@execute

@@ -21,11 +21,27 @@ object NovelText {
             .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
         return Jsoup.parse(text)
     }
-    fun export(file:File):ByteArray = open(file) {zip,epub ->
+    private fun entries(zip:ZipFile):List<Pair<BigDecimal,String>> {
         val entries=zip.entries().asSequence().mapNotNull {entry ->
             if(entry.isDirectory) null else chapterName.matchEntire(entry.name)?.let {BigDecimal(it.groupValues[1]) to entry.name}
         }.sortedBy {it.first}.toList()
-        if(entries.isEmpty() || entries.map {it.first.stripTrailingZeros()}.distinct().size!=entries.size) throw IOException("Chapitres du roman introuvables ou ambigus.")
+        if(entries.isEmpty() || entries.size>4900 || entries.map {it.first.stripTrailingZeros()}.distinct().size!=entries.size) throw IOException("Chapitres du roman introuvables ou ambigus.")
+        return entries
+    }
+    fun chapters(file:File):List<Chapter> {
+        val result=mutableListOf<Chapter>()
+        open(file) {zip,epub ->
+            for((_,path) in entries(zip)) {
+                val number=chapterName.matchEntire(path)!!.groupValues[1]
+                val doc=document(epub.read(zip,path));val title=doc.selectFirst("body h1")?.text()?.trim().orEmpty().ifBlank {"Chapitre $number"}
+                result.add(Chapter(number,title.take(500)))
+            }
+            byteArrayOf()
+        }
+        return result
+    }
+    fun export(file:File):ByteArray = open(file) {zip,epub ->
+        val entries=entries(zip)
         val out=java.io.ByteArrayOutputStream()
         for((_,path) in entries) for(element in document(epub.read(zip,path)).select("body h1, body p")) {
             val text=element.text().trim();if(text.isEmpty()) continue

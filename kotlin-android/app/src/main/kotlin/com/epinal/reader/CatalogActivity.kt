@@ -41,7 +41,7 @@ class CatalogActivity :ThemedActivity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12)) }
         root.addView(button("← Bibliothèque") { finish() })
         root.addView(TextView(this).apply { text = "Romans en ligne · aperçu"; textSize = 23f })
-        root.addView(TextView(this).apply { text = "Téléchargement expérimental : un seul roman à la fois, finalisation manuelle. Les livres existants ne sont pas mis à jour." })
+        root.addView(TextView(this).apply { text = "Les téléchargements sont finalisés depuis Opérations ; les mises à jour demandent une confirmation." })
         search = EditText(this).apply { hint = "Titre ou auteur"; setSingleLine(); filters = arrayOf(android.text.InputFilter.LengthFilter(80)) }
         root.addView(search)
         root.addView(button("Rechercher") { query = search.text.toString().trim(); page = 1; savedView=false;load() })
@@ -185,9 +185,29 @@ class CatalogActivity :ThemedActivity() {
             }
         }.setNegativeButton("Annuler",null).show()
     }
-    private fun confirmDownload(book: Novel) {
+    private fun confirmDownload(book:Novel) {
+        io.execute {
+            try {
+                val existing=OnlineBookLookup.find(this,book.slug)
+                runOnUiThread {
+                    if(isFinishing || isDestroyed) return@runOnUiThread
+                    if(existing==null) confirmNewDownload(book)
+                    else if(!existing.ready) message("Ce roman est déjà dans la bibliothèque et attend ses chapitres. Préparez sa récupération depuis la migration Flutter.")
+                    else AlertDialog.Builder(this).setTitle("Roman déjà dans la bibliothèque")
+                        .setMessage("Voulez-vous télécharger et examiner une nouvelle édition du livre existant ?")
+                        .setNegativeButton("Annuler",null).setPositiveButton("Mettre à jour") {_,_->
+                            val intent=Intent(this,EditionUpdateActivity::class.java)
+                            if(existing.identity.startsWith("legacy:")) intent.putExtra("legacyId",existing.identity.removePrefix("legacy:"))
+                            else intent.putExtra("bookId",existing.identity.removePrefix("native:"))
+                            startActivity(intent)
+                        }.show()
+                }
+            } catch(e:Exception) {runOnUiThread {message("Vérification de la bibliothèque impossible : ${e.message}")}}
+        }
+    }
+    private fun confirmNewDownload(book: Novel) {
         AlertDialog.Builder(this).setTitle("Télécharger ${book.title} ?")
-            .setMessage("Le téléchargement sera préparé en arrière-plan. Vous devrez ensuite l’ajouter depuis Opérations. Les mises à jour de livres existants ne sont pas prises en charge.")
+            .setMessage("Le téléchargement sera préparé en arrière-plan. Vous pourrez ensuite l’ajouter depuis Opérations.")
             .setNegativeButton("Annuler", null).setPositiveButton("Télécharger") { _, _ ->
                 io.execute {
                     try {

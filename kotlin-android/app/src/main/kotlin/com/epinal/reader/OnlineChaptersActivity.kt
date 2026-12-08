@@ -12,9 +12,6 @@ import com.epinal.core.Chapter
 import com.epinal.core.Novel
 import com.epinal.core.NovelApi
 import com.epinal.core.NovelProgressStore
-import com.epinal.core.LegacyImportedIndex
-import com.epinal.core.NativeLibrary
-import com.epinal.core.EditionStore
 import com.epinal.core.NovelText
 import com.epinal.core.ReadingPositionCode
 import java.io.File
@@ -52,16 +49,8 @@ class OnlineChaptersActivity:ThemedActivity() {
     }
     /** Resolve only unambiguous Flutter links; original and active edition hashes are checked. */
     private fun localEdition():Pair<File,String>? {
-        val snapshot=File(filesDir,"legacy-snapshots/flutter-snapshot-v1")
-        if(!snapshot.isDirectory) return null
-        val target=File(filesDir,"legacy-import");val link=prefs()["flutter.novelreader.book.${book.slug}"] as? String
-        val matches=LegacyImportedIndex.read(snapshot,target).filter {it.book.onlineSlug==book.slug || (link!=null && it.book.id==link)}
-        if(matches.size>1) throw IllegalStateException("Plusieurs copies locales correspondent à ce roman.")
-        val entry=matches.singleOrNull() ?: return null
-        val id=entry.nativeId ?: return null
-        val library=NativeLibrary(File(target,"native-library"));val native=library.books().firstOrNull {it.id==id} ?: return null
-        val current=EditionStore(File(filesDir,"edition-overlays")).current("legacy:${entry.book.id}",library.file(native),id)
-        return current.file to current.hash
+        val match=OnlineBookLookup.find(this,book.slug) ?: return null
+        return if(match.ready && match.file!=null && match.hash!=null) match.file to match.hash else null
     }
     private fun loadChapters() {
         val current=++serial;header {finish()};val status=TextView(this).apply {text="Chargement des chapitres…"};root.addView(status)

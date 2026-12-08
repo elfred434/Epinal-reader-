@@ -123,6 +123,27 @@ class EpubArchive(private val file: File) {
         catch (e: EpubException) { throw e }
         catch (e: Exception) { throw EpubException("Impossible de lire l’EPUB.", e) }
     }
+    /** Épinal online novels carry a stable urn in the unique package identifier. */
+    fun novelSlug():String? {
+        try {
+            ZipFile(file).use {zip ->
+                inspect(zip)
+                val container=xml(read(zip,"META-INF/container.xml")).documentElement
+                val roots=nodes(container,"rootfile")
+                if(roots.size!=1) throw EpubException("Structure EPUB non prise en charge.")
+                val packagePath=safePath(roots.single().getAttribute("full-path"))
+                val document=xml(read(zip,packagePath)).documentElement
+                val key=document.getAttribute("unique-identifier")
+                if(key.isBlank()) return null
+                val metadata=nodes(document,"metadata").singleOrNull() ?: throw EpubException("Métadonnées EPUB manquantes.")
+                val matches=nodes(metadata,"identifier").filter {it.getAttribute("id")==key}
+                if(matches.size!=1) throw EpubException("Identifiant EPUB ambigu.")
+                val value=matches.single().textContent.trim();val prefix="urn:epinal:novelreader:"
+                if(!value.startsWith(prefix)) return null
+                return NovelApi.validSlug(value.removePrefix(prefix))
+            }
+        } catch(e:IOException) {throw e} catch(e:Exception) {throw EpubException("Identification du roman impossible.",e)}
+    }
     fun metadata(): EpubMetadata {
         try {
             ZipFile(file).use { zip ->

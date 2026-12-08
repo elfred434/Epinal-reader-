@@ -11,7 +11,7 @@ class NovelTextTest {
             val file=dir.resolve("book.epub")
             val chapters=listOf(Chapter("1.2","Deux"),Chapter("1.1","Un"))
             val bytes=EpubBuilder.build(Novel("roman","Titre","Auteur","",2),CollectedNovel(chapters,mapOf("1.1" to listOf("Première <em>phrase</em>."),"1.2" to listOf("Deuxième phrase."))))
-            file.writeBytes(bytes);val text=NovelText.export(file).toString(Charsets.UTF_8)
+            file.writeBytes(bytes);assertEquals("roman",EpubArchive(file).novelSlug());val text=NovelText.export(file).toString(Charsets.UTF_8)
             assertTrue(text.contains("Première phrase."));assertTrue(text.indexOf("Première")<text.indexOf("Deuxième"))
             assertEquals(listOf("1.1","1.2"),NovelText.chapters(file).map {it.number})
             assertTrue(NovelText.chapter(file,"1.1")!!.any {it.contains("Première phrase.")})

@@ -12,6 +12,7 @@ import com.epinal.core.EditionComparison
 import com.epinal.core.EditionResume
 import com.epinal.core.EditionStore
 import com.epinal.core.EditionUpdates
+import com.epinal.core.EpubArchive
 import com.epinal.core.LegacyImportedIndex
 import com.epinal.core.NativeLibrary
 import com.epinal.core.Novel
@@ -61,7 +62,7 @@ class EditionUpdateActivity:ThemedActivity() {
         val lib=NativeLibrary(if(item!=null) File(filesDir,"legacy-import/native-library") else File(filesDir,"native-library"))
         val book=lib.books().firstOrNull {it.id==id} ?: throw IllegalStateException("Livre introuvable.")
         return Target(if(item!=null) "legacy:${item.book.id}" else "native:$id",lib.file(book),id,item?.book?.title ?: book.title,
-            if(item!=null) item.book.id else "native.$id",item?.book?.cfi,item?.book?.progress ?: 0.0,item?.book?.onlineSlug,item?.book?.author ?: book.author)
+            if(item!=null) item.book.id else "native.$id",item?.book?.cfi,item?.book?.progress ?: 0.0,if(item!=null) item.book.onlineSlug else EpubArchive(lib.file(book)).novelSlug(),item?.book?.author ?: book.author)
     }
     private fun loadTarget(message:String?=null) {
         io.execute {

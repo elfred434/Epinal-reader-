@@ -25,6 +25,9 @@ class CatalogActivity : Activity() {
     private lateinit var status: TextView
     private var page = 1
     private var query = ""
+    private var genre=""
+    private var novelStatus=""
+    private var sort=""
     private var sequence = 0
     private var savedView=false
     private val progress by lazy {NovelProgressStore(File(filesDir,"novel-progress/progress.json"))}
@@ -46,6 +49,7 @@ class CatalogActivity : Activity() {
         lists.addView(button("Romans enregistrés") {savedView=true;load()},LinearLayout.LayoutParams(0,dp(50),1f))
         lists.addView(button("Historique") {showHistory()},LinearLayout.LayoutParams(0,dp(50),1f))
         lists.addView(button("Sauvegarde") {backupMenu()},LinearLayout.LayoutParams(0,dp(50),1f))
+        lists.addView(button("Filtres") {filterMenu()},LinearLayout.LayoutParams(0,dp(50),1f))
         root.addView(lists)
         status = TextView(this); root.addView(status)
         val navigation = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -61,13 +65,14 @@ class CatalogActivity : Activity() {
         val targetPage = page
         val targetQuery = query
         val targetSavedView=savedView
+        val targetGenre=genre;val targetStatus=novelStatus;val targetSort=sort
         status.text = "Chargement de la page $targetPage…"
         results.removeAllViews()
         io.execute {
             try {
                 val state=progress.state(flutterPrefs())
                 val books = if(targetSavedView) state.saved.filter {"${it.title} ${it.author}".contains(targetQuery,ignoreCase=true)}
-                    else NovelApi().browse(targetPage, targetQuery)
+                    else NovelApi().browse(targetPage,targetQuery,targetGenre,targetStatus,targetSort)
                 runOnUiThread {
                     if (isFinishing || isDestroyed || current != sequence) return@runOnUiThread
                     status.text = if(targetSavedView) "Romans enregistrés · ${books.size} résultat(s)" else "Page $targetPage · ${books.size} résultat(s)"
@@ -91,6 +96,26 @@ class CatalogActivity : Activity() {
                 }
             }
         }
+    }
+    private fun filterMenu() {
+        val options=arrayOf("Genre · ${genre.ifBlank {"Tous"}}","Statut · ${novelStatus.ifBlank {"Tous"}}","Tri · ${sort.ifBlank {"Défaut"}}","Réinitialiser")
+        fun select(title:String,values:Array<String>,labels:Array<String>,current:String,apply:(String)->Unit) {
+            AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(labels,values.indexOf(current)) {dialog,index ->
+                dialog.dismiss();apply(values[index]);page=1;savedView=false;load()
+            }.setNegativeButton("Annuler",null).show()
+        }
+        AlertDialog.Builder(this).setTitle("Filtres du catalogue").setItems(options) {_,index ->
+            when(index) {
+                0 -> {
+                    val values=arrayOf("","action","adult","adulte","adventure","anti-h-ros","arts-martiaux","aventure","com-die","comedy","culture","dark-fantasy","drama","eastern","ecchi","enqu-te","fan-fiction","fantaisie","fantastique","fantasy","game")
+                    val labels=arrayOf("Tous les genres","Action","Adult","Adulte","Adventure","Anti-Héros","Arts Martiaux","Aventure","Comédie","Comedy","Culture","Dark-Fantasy","Drama","Eastern","Ecchi","Enquête","Fan-fiction","Fantaisie","Fantastique","Fantasy","Game")
+                    select("Genre",values,labels,genre) {genre=it}
+                }
+                1 -> select("Statut",arrayOf("","ONGOING","COMPLETED"),arrayOf("Tous","En cours","Terminé"),novelStatus) {novelStatus=it}
+                2 -> select("Tri",arrayOf("","popular","rating"),arrayOf("Par défaut","Popularité","Note"),sort) {sort=it}
+                else -> {genre="";novelStatus="";sort="";page=1;savedView=false;load()}
+            }
+        }.setNegativeButton("Fermer",null).show()
     }
     private fun backupMenu() {
         AlertDialog.Builder(this).setTitle("Sauvegarde des romans · sans EPUB")

@@ -120,10 +120,14 @@ class NovelApi(private val transport: HttpTransport = NovelHttpTransport()) : No
         return result
     }
 
-    fun browse(page: Int = 1, search: String = ""): List<Novel> {
-        require(page in 1..10000 && search.length <= 80)
+    fun browse(page: Int = 1, search: String = "", genre:String="", status:String="", sort:String=""): List<Novel> {
+        if(page !in 1..10000 || search.length>80 || (genre.isNotEmpty() && !Regex("^[a-z0-9-]{1,80}$").matches(genre)) ||
+            status !in setOf("","ONGOING","COMPLETED") || sort !in setOf("","popular","rating")) throw InvalidNovelException("Recherche invalide.")
         val query = mutableMapOf("page" to page.toString(), "limit" to "20")
         if (search.isNotBlank()) query["search"] = search.trim()
+        if(genre.isNotEmpty()) query["genre"]=genre
+        if(status.isNotEmpty()) query["status"]=status
+        if(sort.isNotEmpty()) {query["sort"]=sort;query["order"]="desc"}
         val list = JSONObject(json("/api/novels", query)).getJSONArray("novels")
         return (0 until list.length()).map { i ->
             val n = list.getJSONObject(i)

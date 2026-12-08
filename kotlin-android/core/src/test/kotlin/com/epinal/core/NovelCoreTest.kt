@@ -81,4 +81,14 @@ class NovelCoreTest {
             assertEquals(listOf("Texte conservé"),cache.read("roman",one[0]))
         } finally {root.deleteRecursively()}
     }
+    @Test fun `browse transmits validated filters`() {
+        var seen=emptyMap<String,String>()
+        val api=NovelApi(HttpTransport {path,query -> assertEquals("/api/novels",path);seen=query;response(200,"""{"novels":[],"hasMore":false}""")})
+        assertTrue(api.browse(2,"histoire","arts-martiaux","ONGOING","rating").isEmpty())
+        assertEquals(mapOf("page" to "2","limit" to "20","search" to "histoire","genre" to "arts-martiaux","status" to "ONGOING","sort" to "rating","order" to "desc"),seen)
+        assertFailsWith<InvalidNovelException> {api.browse(genre="../attaque")}
+        assertFailsWith<InvalidNovelException> {api.browse(status="unknown")}
+        assertFailsWith<InvalidNovelException> {api.browse(sort="asc")}
+    }
+
 }

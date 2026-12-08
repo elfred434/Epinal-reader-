@@ -21,7 +21,7 @@
 | `storage.dart` | index livres, UUID, fichiers/couvertures, catégories, positions, annotations, suppression, romans en attente, édition précédente et journal de restauration | lecture d’index et copies vérifiées expérimentales ; bibliothèque native distincte, pas de migration complète ni activation |
 | `book_picker.dart` | choix d’un livre pour opérations | à porter |
 | `book_export.dart` | nom sûr et export EPUB | export SAF des livres natifs et copies Flutter, avec contrôle d’empreinte ; tests d’interface complets à ajouter |
-| `categories.dart` | créer, renommer, supprimer, affecter et filtrer les catégories | données conservées dans la copie, interface et opérations absentes |
+| `categories.dart` | créer, renommer, supprimer, affecter et filtrer les catégories | copie des catégories Flutter et classement séparé Kotlin : création, renommage, suppression et filtrage ; validation sur appareil et cas réels à poursuivre |
 | `reader.dart` | lecture EPUB, CFI, progression, navigation, sélection, annotations, paramètres et interactions | lecteur minimal et lecteur EPUB.js CFI expérimental ; parité incomplète |
 | `reader_actions.dart` | menu des actions du lecteur | partiel |
 | `reading_mode.dart` | horizontal LTR/RTL, vertical, défilement continu, livre animé, gestes | à porter |

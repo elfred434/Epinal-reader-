@@ -108,14 +108,17 @@ class MainActivity : Activity() {
         actions.addView(button("Importer EPUB") { pickBook() },LinearLayout.LayoutParams(0,dp(50),1f))
         actions.addView(button("Romans en ligne") { startActivity(Intent(this, CatalogActivity::class.java)) },LinearLayout.LayoutParams(0,dp(50),1f))
         root.addView(actions)
-        root.addView(button("Catégories") { startActivity(Intent(this, CategoriesActivity::class.java)) })
-        root.addView(button("Suivre les opérations") { startActivity(Intent(this, OperationsActivity::class.java)) })
-        if (packageName=="com.epinal.reader.romanstest") root.addView(button("Mises à jour test") {startActivity(Intent(this,TestUpdaterActivity::class.java))})
-        if (getSharedPreferences("FlutterSharedPreferences",MODE_PRIVATE).contains("flutter.library.v2") ||
+        val tools=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
+        tools.addView(button("Catégories") {startActivity(Intent(this,CategoriesActivity::class.java))},LinearLayout.LayoutParams(0,dp(50),1f))
+        tools.addView(button("Opérations") {startActivity(Intent(this,OperationsActivity::class.java))},LinearLayout.LayoutParams(0,dp(50),1f))
+        root.addView(tools)
+        val extra=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
+        if(packageName=="com.epinal.reader.romanstest") extra.addView(button("Mises à jour test") {startActivity(Intent(this,TestUpdaterActivity::class.java))},LinearLayout.LayoutParams(0,dp(50),1f))
+        if(getSharedPreferences("FlutterSharedPreferences",MODE_PRIVATE).contains("flutter.library.v2") ||
             File(applicationInfo.dataDir,"app_flutter/novel-operations/status.json").isFile) {
-            root.addView(button("Préparer la migration Flutter") { startActivity(Intent(this, MigrationActivity::class.java)) })
-            if (File(filesDir,"legacy-import/migration.json").isFile) root.addView(button("Voir les copies Flutter") { startActivity(Intent(this, ImportedLegacyActivity::class.java)) })
+            extra.addView(button("Préparer la migration Flutter") {startActivity(Intent(this,MigrationActivity::class.java))},LinearLayout.LayoutParams(0,dp(50),1f))
         }
+        if(extra.childCount>0) root.addView(extra)
         val search=EditText(this).apply { hint="Rechercher un livre"; setSingleLine(true); setText(query); setPadding(dp(20),0,dp(20),0) }
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}

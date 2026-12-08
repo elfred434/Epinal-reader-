@@ -59,6 +59,15 @@ def find(text,contains=False,seconds=35):
                 if matches:
                     bounds=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',node.get('bounds',''))
                     if bounds: return tuple(map(int,bounds.groups()))
+            # The library itself is scrollable, especially on small screens.
+            if text in ('Ouvrir la copie Flutter · lecteur CFI', 'Livre conservé'):
+                for node in root.iter():
+                    if node.get('class')=='android.widget.ScrollView':
+                        m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',node.get('bounds',''))
+                        if m:
+                            x1,y1,x2,y2=map(int,m.groups());height=y2-y1
+                            if height>30: adb('shell','input','swipe',str((x1+x2)//2),str(y2-height//5),str((x1+x2)//2),str(y1+height//5),'300')
+                            break
         except (subprocess.CalledProcessError,ET.ParseError): pass
         time.sleep(1)
     raise AssertionError(f'Bouton ou état absent : {text} ; écran : {last}')

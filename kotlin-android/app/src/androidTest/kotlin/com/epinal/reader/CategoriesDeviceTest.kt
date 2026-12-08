@@ -15,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.util.UUID
+import java.util.regex.Pattern
 
 @RunWith(AndroidJUnit4::class)
 class CategoriesDeviceTest {
@@ -34,12 +35,12 @@ class CategoriesDeviceTest {
             val before=File(snapshot,"preferences.json").readBytes()
             assertEquals(1,LegacyBookImporter.importCopies(snapshot,target).imported)
             val device=UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-            fun click(text:String) {val item=device.wait(Until.findObject(By.text(text)),30000);assertNotNull("Texte introuvable : $text",item);item.click()}
+            fun click(text:String) {val item=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote(text)+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),30000);assertNotNull("Texte introuvable : $text",item);item.click()}
             val intent=Intent(ctx,CategoriesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ActivityScenario.launch<CategoriesActivity>(intent).use {
                 click("Romans · 1 livre(s)");click("Renommer")
                 val field=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000);assertNotNull(field)
-                field.text="Fiction";device.pressBack();click("Enregistrer")
+                field.text="Fiction";click("Enregistrer")
                 click("Fiction · 1 livre(s)");click("Afficher les livres")
                 click("Roman catégorie\nFiction")
                 click("Vide");click("Enregistrer")

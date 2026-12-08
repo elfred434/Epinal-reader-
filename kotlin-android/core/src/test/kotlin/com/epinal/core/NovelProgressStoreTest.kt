@@ -47,4 +47,21 @@ class NovelProgressStoreTest {
         } finally {dir.deleteRecursively()}
     }
 
+    @Test fun portableBackupRoundTripsAndWebBackupsMergeAtomically() {
+        val dir=Files.createTempDirectory("novel-backup").toFile()
+        try {
+            val store=NovelProgressStore(dir.resolve("progress.json"));val book=Novel("un-roman","Mon roman","Auteur","",3)
+            store.classify(book,"favorite");store.setRead(book,Chapter("1.1","Un"),true,100)
+            val backup=store.exportBackup();store.setRead(book,Chapter("1.2","Deux"),true,200);store.restoreBackup(backup)
+            assertEquals(setOf("1.1","1.2"),store.state().reads[book.slug]);assertEquals(2,store.state().history.size)
+            val web="""{"novels":[{"slug":"second","title":"Second","totalChapters":3,"lastReadChapter":1.1,"lastReadAt":10}],"categories":{"un-roman":"finished","second":"reading"}}"""
+            store.restoreBackup(web)
+            assertEquals("favorite",store.state().categories[book.slug]);assertEquals("reading",store.state().categories["second"])
+            assertEquals(setOf("1.1"),store.state().reads["second"]);assertEquals(2,store.state().saved.size)
+            val before=dir.resolve("progress.json").readBytes()
+            assertFailsWith<java.io.IOException> {store.restoreBackup("""{"format":"epinal-novelreader-1","categories":{"../../danger":"favorite"}}""")}
+            assertContentEquals(before,dir.resolve("progress.json").readBytes())
+        } finally {dir.deleteRecursively()}
+    }
+
 }

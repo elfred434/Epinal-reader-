@@ -45,6 +45,7 @@ class CatalogActivity : Activity() {
         val lists=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
         lists.addView(button("Romans enregistrés") {savedView=true;load()},LinearLayout.LayoutParams(0,dp(50),1f))
         lists.addView(button("Historique") {showHistory()},LinearLayout.LayoutParams(0,dp(50),1f))
+        lists.addView(button("Sauvegarde") {backupMenu()},LinearLayout.LayoutParams(0,dp(50),1f))
         root.addView(lists)
         status = TextView(this); root.addView(status)
         val navigation = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -89,6 +90,46 @@ class CatalogActivity : Activity() {
                     if (!isFinishing && !isDestroyed && current == sequence) status.text = "Catalogue indisponible : ${e.message ?: "erreur réseau"}"
                 }
             }
+        }
+    }
+    private fun backupMenu() {
+        AlertDialog.Builder(this).setTitle("Sauvegarde des romans · sans EPUB")
+            .setItems(arrayOf("Exporter les données", "Importer et fusionner")) {_,which ->
+                if(which==0) {
+                    val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,"Epinal-romans.json")
+                    try {@Suppress("DEPRECATION") startActivityForResult(intent,8111)} catch(e:Exception) {message("Sélecteur indisponible : ${e.message}")}
+                } else AlertDialog.Builder(this).setTitle("Fusionner une sauvegarde ?")
+                    .setMessage("Les lectures et romans existants seront conservés ; les catégories existantes restent prioritaires.")
+                    .setNegativeButton("Annuler",null).setPositiveButton("Choisir") {_,_->
+                        val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                        try {@Suppress("DEPRECATION") startActivityForResult(intent,8112)} catch(e:Exception) {message("Sélecteur indisponible : ${e.message}")}
+                    }.show()
+            }.setNegativeButton("Fermer",null).show()
+    }
+    private fun message(text:String) {if(!isFinishing && !isDestroyed) AlertDialog.Builder(this).setMessage(text).setPositiveButton("OK",null).show()}
+    @Deprecated("Android activity result")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        val uri=data?.data ?: return
+        if(resultCode!=RESULT_OK || requestCode !in setOf(8111,8112)) return
+        io.execute {
+            try {
+                if(requestCode==8111) {
+                    val bytes=progress.exportBackup(flutterPrefs()).toByteArray(Charsets.UTF_8)
+                    if(bytes.size>2*1024*1024) throw IllegalStateException("Sauvegarde trop volumineuse.")
+                    contentResolver.openOutputStream(uri,"wt")?.use {it.write(bytes);it.flush()} ?: throw IllegalStateException("Fichier inaccessible.")
+                    runOnUiThread {message("Sauvegarde exportée.")}
+                } else {
+                    val bytes=contentResolver.openInputStream(uri)?.use {input ->
+                        val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
+                        while(true) {val n=input.read(buffer);if(n<0) break;if(out.size()+n>2*1024*1024) throw IllegalStateException("Sauvegarde trop volumineuse.");out.write(buffer,0,n)}
+                        out.toByteArray()
+                    } ?: throw IllegalStateException("Fichier inaccessible.")
+                    val decoder=Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT).onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    progress.restoreBackup(decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString(),flutterPrefs())
+                    runOnUiThread {if(!isFinishing && !isDestroyed) {message("Sauvegarde fusionnée.");load()}}
+                }
+            } catch(e:Exception) {runOnUiThread {message("Sauvegarde impossible : ${e.message}. Données locales conservées.")}}
         }
     }
     private fun showHistory() {

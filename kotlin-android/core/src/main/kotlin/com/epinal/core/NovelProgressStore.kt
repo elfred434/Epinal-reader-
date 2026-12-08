@@ -87,8 +87,8 @@ class NovelProgressStore(private val file:File) {
         try {FileOutputStream(stage).use {it.write(data);it.flush();it.fd.sync()};if(!stage.renameTo(file)) throw IOException("Enregistrement impossible.")}
         finally {stage.delete()}
     }
-    fun state(prefs:Map<String,*> = emptyMap()):NovelProgressState = synchronized(lock) {validate(load(prefs))}
-    fun classify(book:Novel,category:String,prefs:Map<String,*> = emptyMap()):NovelProgressState = synchronized(lock) {
+    fun state(prefs:Map<String,*> = emptyMap<String,Any>()):NovelProgressState = synchronized(lock) {validate(load(prefs))}
+    fun classify(book:Novel,category:String,prefs:Map<String,*> = emptyMap<String,Any>()):NovelProgressState = synchronized(lock) {
         NovelApi.validSlug(book.slug);if(category !in categories || book.title.length>300 || book.author.length>300 || book.description.length>10000 || book.coverUrl.length>2000 || book.chapterCount<0) throw IOException("Roman ou catégorie invalide.")
         val o=load(prefs);o.getJSONObject("categories").put(book.slug,category)
         val old=o.getJSONArray("saved");val books=JSONArray()
@@ -100,7 +100,7 @@ class NovelProgressStore(private val file:File) {
         for(i in 0 until old.length()) {val b=old.getJSONObject(i);if(b.getString("slug")!=book.slug) books.put(b)}
         o.put("saved",books);write(o);validate(o)
     }
-    fun setRead(book:Novel,chapter:Chapter,value:Boolean,now:Long,prefs:Map<String,*> = emptyMap()):NovelProgressState = synchronized(lock) {
+    fun setRead(book:Novel,chapter:Chapter,value:Boolean,now:Long,prefs:Map<String,*> = emptyMap<String,Any>()):NovelProgressState = synchronized(lock) {
         NovelApi.validSlug(book.slug);if(book.title.length>300 || chapter.title.length>500 || now<0 || !chapterPattern.matches(chapter.number)) throw IOException("Historique invalide.")
         val o=load(prefs);val reads=o.getJSONObject("read");val prior=reads.optJSONArray(book.slug) ?: JSONArray();val list=linkedSetOf<String>()
         for(i in 0 until prior.length()) list.add(prior.getString(i))

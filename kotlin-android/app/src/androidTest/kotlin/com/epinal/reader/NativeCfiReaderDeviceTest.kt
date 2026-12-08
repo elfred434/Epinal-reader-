@@ -80,7 +80,8 @@ class NativeCfiReaderDeviceTest {
                 click("Rechercher")
                 val input=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000);assertNotNull(input)
                 input.text="second chapitre";click("Rechercher")
-                val hit=device.wait(Until.findObject(By.textContains("second chapitre particulier")),60000)
+                assertNotNull("Le résultat de recherche doit apparaître",device.wait(Until.findObject(By.textContains("résultat(s)")),60000))
+                val hit=device.wait(Until.findObject(By.textContains("second chapitre particulier")),30000)
                 assertNotNull("La recherche doit trouver le chapitre",hit)
                 hit.click()
             }

@@ -1,6 +1,6 @@
 # Cartographie de migration Android Flutter → Kotlin
 
-État au commit `5d96887` (à réévaluer à chaque changement). Cette carte distingue code présent, démonstration partielle et parité vérifiée. Une copie conservée n’est pas une fonctionnalité migrée. La cible est l’application **test**, jamais la stable.
+État au commit `4e23936` (à réévaluer à chaque changement). Cette carte distingue code présent, démonstration partielle et parité vérifiée. Une copie conservée n’est pas une fonctionnalité migrée. La cible est l’application **test**, jamais la stable.
 
 ## Périmètre et architecture
 
@@ -64,4 +64,4 @@ Flutter Android utilise `FlutterSharedPreferences` avec préfixe natif `flutter.
 
 ## Derniers essais connus
 
-Au commit `5d96887`, tests Android sur émulateur : run 48117916935, incluant classement de copies Flutter et application d’un code CFI sur un EPUB synthétique. Compilation/tests JVM au commit `77d164a` : run 48117842401. Au commit `5aebcdf`, mise à jour signée Flutter v6 → Kotlin v8 sur émulateur : run 48116866011. La transition vérifie la conservation des fichiers et des préférences ainsi que copie/import sur fixture synthétique. Elle ne valide pas la totalité des données ni le parcours réel de l’updater. Ces essais ne prouvent ni parité complète, ni absence de régression sur les données de l’utilisateur.
+Au commit `fd72005`, tests Android sur émulateur : run 48124694444 ; compilation/tests JVM : run 48124694692. Ils couvrent notamment classement d’une copie Flutter, modification et suppression non destructives d’une annotation, application d’un code CFI, options de lecture et recherche sur EPUB synthétique. Au commit `5aebcdf`, mise à jour signée Flutter v6 → Kotlin v8 sur émulateur : run 48116866011. La transition vérifie la conservation des fichiers et des préférences ainsi que copie/import sur fixture synthétique. Elle ne valide pas la totalité des données ni le parcours réel de l’updater. Ces essais ne prouvent ni parité complète, ni absence de régression sur les données de l’utilisateur.

@@ -39,7 +39,7 @@ class MigrationActivity : Activity() {
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(18),dp(18),dp(18)) }
         root.addView(button("← Bibliothèque") { finish() })
         root.addView(TextView(this).apply { text="Préparation Flutter → Kotlin";textSize=22f })
-        root.addView(TextView(this).apply { text="Outils expérimentaux : les copies importées apparaissent dans la bibliothèque, sans modifier les originaux. Certaines positions, annotations et opérations ne sont pas encore restaurées." })
+        root.addView(TextView(this).apply { text="Outils expérimentaux : les copies importées apparaissent dans la bibliothèque, sans modifier les originaux. Le lecteur expérimental reprend les positions et annotations compatibles ; certains parcours et opérations restent à valider." })
         status=TextView(this).apply { setPadding(0,dp(15),0,dp(15));text="Aucune opération lancée." };root.addView(status)
         backup=button("Créer une copie de sécurité") { confirmSnapshot() };root.addView(backup)
         inspect=button("Vérifier la copie") { inspectSnapshot() };root.addView(inspect)
@@ -103,11 +103,11 @@ class MigrationActivity : Activity() {
         val plan=LegacyMigrationPlanner.inspect(snapshot)
         val counts=plan.books.groupingBy { it.status }.eachCount()
         "Copie vérifiée : ${plan.books.size} livre(s). " + counts.entries.joinToString(", ") { "${it.key.name} : ${it.value}" } +
-            ". Les positions et annotations restent dans la copie ; elles ne sont pas encore restaurées."
+            ". Les positions et annotations restent dans la copie ; le lecteur expérimental peut reprendre les ancrages compatibles."
     }
     private fun confirmImport() {
         AlertDialog.Builder(this).setTitle("Importer les copies EPUB ?")
-            .setMessage("L’import expérimental utilise la copie existante, jamais les fichiers originaux. Les livres vont dans un stockage séparé. Les annotations et positions ne sont pas restaurées. Gardez l’application ouverte.")
+            .setMessage("L’import expérimental utilise la copie existante, jamais les fichiers originaux. Les livres vont dans un stockage séparé. Les positions et annotations compatibles sont accessibles dans le lecteur expérimental. Gardez l’application ouverte.")
             .setNegativeButton("Annuler",null).setPositiveButton("Importer") { _, _ ->
                 execute("Import de copies vérifiées…") {
                     val result=LegacyBookImporter.importCopies(snapshot,target)

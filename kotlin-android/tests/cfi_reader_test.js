@@ -80,10 +80,13 @@ vm.createContext(context); vm.runInContext(script,context);
     instance.resolve();await Promise.resolve();await Promise.resolve();
     const contents={window:{innerWidth:1000,innerHeight:1000,getSelection(){return {isCollapsed:true,toString(){return '';}};}}};
     for(const [dx,dy,expected] of swipes) {
-      const before=instance.calls.length;
+      const before=instance.calls.length, messageCount=messages.length;
       instance.handlers.touchstart({touches:[{clientX:500,clientY:500}]},contents);
       instance.handlers.touchend({changedTouches:[{clientX:500+dx,clientY:500+dy}]},contents);
-      assert.deepEqual(instance.calls.slice(before).map(x=>x[0]),expected ? [expected] : []);
+      if(mode==='flipBook' && expected) {
+        assert.deepEqual(instance.calls.slice(before),[]);
+        assert.ok(messages.slice(messageCount).some(m=>m.event==='pageTurn' && m.data.forward===(expected==='next')));
+      } else assert.deepEqual(instance.calls.slice(before).map(x=>x[0]),expected ? [expected] : []);
     }
     contents.window.getSelection=()=>({isCollapsed:false,toString(){return 'passage';}});
     const before=instance.calls.length;

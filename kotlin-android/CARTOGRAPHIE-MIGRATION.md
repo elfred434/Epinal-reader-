@@ -24,10 +24,10 @@
 | `categories.dart` | créer, renommer, supprimer, affecter et filtrer les catégories | copie des catégories Flutter et classement séparé Kotlin : création, renommage, suppression et filtrage ; parcours testé sur émulateur, cas réels à poursuivre |
 | `reader.dart` | lecture EPUB, CFI, progression, navigation, sélection, annotations, paramètres et interactions | lecteur minimal et lecteur EPUB.js CFI expérimental ; notes/signets originaux conservés, modification et suppression par surcouche Kotlin ; taille et thème repris des préférences Flutter puis modifiables ; recherche textuelle limitée dans le lecteur ; tests réels et parité incomplète |
 | `reader_actions.dart` | menu des actions du lecteur | partiel |
-| `reading_mode.dart` | horizontal LTR/RTL, vertical, défilement continu, livre animé, gestes | modes et gestes portés ; mode livre animé utilise encore le rendu paginé sans animation |
+| `reading_mode.dart` | horizontal LTR/RTL, vertical, défilement continu, livre animé, gestes | modes et gestes portés, dont animation de pli basée sur une capture temporaire ; validation sur appareils à poursuivre |
 | `reading_mode_picker.dart` | choix du mode de lecture | sélection Kotlin et reprise du réglage Flutter ; tests Android et corpus à valider |
-| `page_corner_painter.dart` | géométrie et dessin du coin de page | à porter / valider visuellement |
-| `page_flip_layer.dart` | capture et animation du tournage de page | à porter / valider sur appareil |
+| `page_corner_painter.dart` | géométrie et dessin du coin de page | géométrie Kotlin testée ; dessin Android à valider visuellement |
+| `page_flip_layer.dart` | capture et animation du tournage de page | calque Android animé en mémoire ; validation sur appareils à poursuivre |
 | `table_of_contents.dart` | sommaire hiérarchique, recherche normalisée, sélection | sommaire expérimental et recherche normalisée ; parité et tests d’interface complets manquants |
 | `settings_page.dart` | paramètres globaux et mises à jour | à porter |
 | `position_transfer.dart` | code `EPINAL1`, empreinte de l’édition, CFI, progression, contrôle et application sans écrasement sur erreur | codec Kotlin, génération et application vérifiée depuis le lecteur CFI ; application testée sur émulateur, génération et cas réels à valider |

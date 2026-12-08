@@ -65,7 +65,8 @@
           if (mode==='vertical') {
             if (Math.abs(dy)>=0.12 && Math.abs(dy)>=Math.abs(dx)*1.3) turn=dy<0 ? 1 : -1;
           } else if (Math.abs(dx)>=0.12 && Math.abs(dx)>=Math.abs(dy)*1.3) turn=(mode==='rightToLeft' ? dx>0 : dx<0) ? 1 : -1;
-          if (turn>0) rendition.next();else if (turn<0) rendition.prev();
+          if (turn && mode==='flipBook') send('pageTurn',{forward:turn>0,fromTop:start.y<0.5});
+          else if (turn>0) rendition.next();else if (turn<0) rendition.prev();
         });
         applyAppearance();
         rendition.on('relocated', function (loc) {

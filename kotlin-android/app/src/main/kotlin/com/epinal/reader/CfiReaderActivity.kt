@@ -58,6 +58,7 @@ class CfiReaderActivity : Activity() {
     private var pendingTransfer:ReadingPositionCode?=null
     private var searchToken:String?=null
     private var web:WebView?=null
+    private var flipLayer:PageFlipLayer?=null
     private var position:TextView?=null
     private var currentCfi=""
     private var selectedCfi=""
@@ -152,14 +153,22 @@ class CfiReaderActivity : Activity() {
         w.settings.mixedContentMode=android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         w.addJavascriptInterface(Bridge(),"EpinalBridge")
         w.webViewClient=Client();web=w
-        root.addView(w,LinearLayout.LayoutParams(-1,0,1f))
+        val layer=PageFlipLayer(this,w);flipLayer=layer
+        root.addView(layer,LinearLayout.LayoutParams(-1,0,1f))
         val nav=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
-        nav.addView(button("← Précédent") {js("window.epinal.previous()")},LinearLayout.LayoutParams(0,dp(50),1f))
+        nav.addView(button("← Précédent") {turnPage(false,false)},LinearLayout.LayoutParams(0,dp(50),1f))
         nav.addView(button("Ajouter une note") {addSelection()},LinearLayout.LayoutParams(0,dp(50),1f))
-        nav.addView(button("Suivant →") {js("window.epinal.next()")},LinearLayout.LayoutParams(0,dp(50),1f))
+        nav.addView(button("Suivant →") {turnPage(true,false)},LinearLayout.LayoutParams(0,dp(50),1f))
         root.addView(nav);setContentView(root);w.loadUrl("https://reader.epinal.invalid/reader/index.html")
     }
     private fun js(code:String) { web?.evaluateJavascript(code,null) }
+    private fun turnPage(forward:Boolean,fromTop:Boolean) {
+        if(!loaded || transferToken!=null) return
+        val navigate={js(if(forward) "window.epinal.next()" else "window.epinal.previous()")}
+        val layer=flipLayer
+        if(readingMode!=ReadingMode.flipBook || layer==null) navigate()
+        else layer.turn(forward,fromTop,arrayOf(Color.WHITE,0xfff4ecd9.toInt(),0xff171717.toInt(),0xffe9e4ce.toInt())[readerTheme],navigate)
+    }
     private fun open(initial:String) {
         loaded=false
         js("window.epinal.configure($readerFont,$readerTheme);window.epinal.configureMode(${JSONObject.quote(readingMode.name)});window.epinal.open(${JSONObject.quote(initial)},${initialHighlights})")
@@ -178,6 +187,7 @@ class CfiReaderActivity : Activity() {
                         val c=data.optString("cfi")
                         if (loaded && validCfi(c)) {currentCfi=c;prefs.edit().putString("$legacyId.cfi",c).apply()}
                     }
+                    "pageTurn" -> {if(readingMode==ReadingMode.flipBook && loaded && transferToken==null) turnPage(data.optBoolean("forward"),data.optBoolean("fromTop"))}
                     "searchResults" -> showSearchResults(data)
                     "transferExport" -> finishExport(data)
                     "transferImport" -> finishImport(data)
@@ -258,7 +268,7 @@ class CfiReaderActivity : Activity() {
     }
     private fun selectReadingMode() {
         val modes=ReadingMode.entries
-        val labels=modes.map {if(it==ReadingMode.flipBook) "${it.label} · sans animation" else it.label}.toTypedArray()
+        val labels=modes.map {it.label}.toTypedArray()
         AlertDialog.Builder(this).setTitle("Mode de lecture").setSingleChoiceItems(labels,modes.indexOf(readingMode)) {dialog,index ->
             val chosen=modes[index];dialog.dismiss()
             if(chosen==readingMode) return@setSingleChoiceItems

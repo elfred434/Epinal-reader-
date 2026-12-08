@@ -1,6 +1,6 @@
 # Cartographie de migration Android Flutter → Kotlin
 
-État au commit `4e23936` (à réévaluer à chaque changement). Cette carte distingue code présent, démonstration partielle et parité vérifiée. Une copie conservée n’est pas une fonctionnalité migrée. La cible est l’application **test**, jamais la stable.
+État au commit `c70a517` (à réévaluer à chaque changement). Cette carte distingue code présent, démonstration partielle et parité vérifiée. Une copie conservée n’est pas une fonctionnalité migrée. La cible est l’application **test**, jamais la stable.
 
 ## Périmètre et architecture
 
@@ -64,4 +64,4 @@ Flutter Android utilise `FlutterSharedPreferences` avec préfixe natif `flutter.
 
 ## Derniers essais connus
 
-Au commit `fd72005`, tests Android sur émulateur : run 48124694444 ; compilation/tests JVM : run 48124694692. Ils couvrent notamment classement d’une copie Flutter, modification et suppression non destructives d’une annotation, application d’un code CFI, options de lecture et recherche sur EPUB synthétique. Au commit `5aebcdf`, mise à jour signée Flutter v6 → Kotlin v8 sur émulateur : run 48116866011. La transition vérifie la conservation des fichiers et des préférences ainsi que copie/import sur fixture synthétique. Elle ne valide pas la totalité des données ni le parcours réel de l’updater. Ces essais ne prouvent ni parité complète, ni absence de régression sur les données de l’utilisateur.
+Au commit `c70a517`, tests Android sur émulateur : run 48132727066, incluant le décodage Android des listes Flutter, les catégories, annotations, options, recherche, migration automatique et transfert CFI. Compilation/tests JVM au commit `0c144ed` : run 48131324652. Au commit `5c83524`, mise à jour signée Flutter test v6 → Kotlin v8 : run 48132648444 ; l’essai installe par-dessus, prépare les copies automatiquement, ouvre le lecteur et retrouve une note sur une fixture synthétique, tout en contrôlant les originaux. Ces essais ne prouvent ni parité complète, ni absence de régression sur les données réelles, ni parcours réel de l’updater.

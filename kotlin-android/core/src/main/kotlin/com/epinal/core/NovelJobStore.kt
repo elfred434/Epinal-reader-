@@ -124,14 +124,22 @@ class NovelJobStore(private val root: File) {
     }
     fun retry() = synchronized(lock) {
         val state = read() ?: throw IOException("Opération introuvable.")
-        if (state.optString("state") !in setOf("queued", "running", "failed")) throw IOException("Opération non reprenable.")
+        if (state.optString("state") !in setOf("queued", "running", "failed", "cancelled")) throw IOException("Opération non reprenable.")
         state.put("state", "queued").put("message", "Reprise demandée.").remove("runId")
+        write(state)
+    }
+    /** Invalidate the run token before asking the worker to stop. Cached chapters stay intact. */
+    fun cancel() = synchronized(lock) {
+        val state=read() ?: throw IOException("Opération introuvable.")
+        if(state.optString("state") !in setOf("queued","running","failed")) throw IOException("Opération non annulable.")
+        if(resultFile.exists()) throw IOException("Un résultat existe déjà ; il est conservé.")
+        state.put("state","cancelled").put("message","Téléchargement arrêté ; chapitres conservés pour reprise.").remove("runId")
         write(state)
     }
     /** Discard status only; never deletes a staged result or chapter cache. */
     fun discardFailed() = synchronized(lock) {
         val state = read() ?: throw IOException("Opération introuvable.")
-        if (state.optString("state") != "failed" || resultFile.exists()) throw IOException("Opération non supprimable ; résultat conservé.")
+        if (state.optString("state") !in setOf("failed","cancelled") || resultFile.exists()) throw IOException("Opération non supprimable ; résultat conservé.")
         if (!statusFile.delete()) throw IOException("Impossible de retirer l’opération.")
     }
     private fun write(value: JSONObject) = atomicWrite(statusFile, value.toString().toByteArray(Charsets.UTF_8))

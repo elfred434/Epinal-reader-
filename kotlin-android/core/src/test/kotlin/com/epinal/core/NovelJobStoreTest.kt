@@ -101,4 +101,19 @@ class NovelJobStoreTest {
             store.resultFile.delete(); store.discardFailed(); assertNull(store.read())
         } finally { root.deleteRecursively() }
     }
+    @Test fun `cancel invalidates worker and preserves resumable cache`() {
+        val root=Files.createTempDirectory("epinal-job-cancel").toFile()
+        try {
+            val store=NovelJobStore(root.resolve("job"));val cache=DownloadCache(root.resolve("cache"));val chapters=listOf(Chapter("1","Un"))
+            cache.prepare("roman",chapters,false);cache.save("roman",chapters[0],listOf("Texte conservé"))
+            store.create(Novel("roman","Titre","","",1));val old=store.startRun()!!.first;store.cancel()
+            assertEquals("cancelled",store.read()!!.getString("state"))
+            assertFalse(store.patchRun(old,mapOf("done" to 1)));assertFalse(store.saveRun(old,byteArrayOf(1)))
+            assertEquals(listOf("Texte conservé"),cache.read("roman",chapters[0]))
+            store.retry();val next=store.startRun()!!.first;assertNotEquals(old,next)
+            assertTrue(store.saveRun(next,byteArrayOf(1)));assertFails {store.cancel()}
+            assertContentEquals(byteArrayOf(1),store.resultFile.readBytes())
+        } finally {root.deleteRecursively()}
+    }
+
 }

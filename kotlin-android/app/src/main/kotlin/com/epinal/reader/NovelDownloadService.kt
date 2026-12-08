@@ -34,6 +34,10 @@ class NovelDownloadService : Service() {
         private const val ID = 8301
         val active = AtomicBoolean(false)
         private val lifecycleGuard = Any()
+        private var instance:NovelDownloadService?=null
+        fun requestCancellation() = synchronized(lifecycleGuard) {
+            instance?.let {it.stopRequested.set(true);it.thread?.interrupt()}
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -42,6 +46,7 @@ class NovelDownloadService : Service() {
         startForeground(ID, notification("Préparation du téléchargement"))
         synchronized(lifecycleGuard) {
             lastStartId = startId
+            instance=this
             if (active.compareAndSet(false, true)) {
                 stopRequested.set(false)
                 thread = Thread({ runTransfer() }, "epinal-kotlin-download").also { it.start() }
@@ -121,6 +126,7 @@ class NovelDownloadService : Service() {
     override fun onDestroy() {
         stopRequested.set(true)
         thread?.interrupt()
+        synchronized(lifecycleGuard) {if(instance===this) instance=null}
         releaseLocks()
         super.onDestroy()
     }

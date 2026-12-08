@@ -53,11 +53,17 @@ class OperationsActivity :ThemedActivity() {
         body.addView(TextView(this).apply { text="État : $state\n${job.optString("message")}\n${job.optInt("done")} / ${job.optInt("total")} chapitres" })
         if (state in setOf("ready","imported")) {
             body.addView(button("Ajouter à la bibliothèque") { finalise() }.apply { isEnabled=!busy })
-        } else if (state in setOf("queued","running","failed")) {
-            if (NovelDownloadService.active.get()) body.addView(TextView(this).apply { text="Le service est actif. Android peut interrompre une opération ; la reprise reste manuelle." })
-            else body.addView(button("Reprendre le téléchargement") { resumeJob() }.apply { isEnabled=!busy })
-            if (state == "failed" && !NovelDownloadService.active.get()) {
-                body.addView(button("Retirer l’opération en échec") {
+        } else if (state in setOf("queued","running","failed","cancelled")) {
+            if (NovelDownloadService.active.get()) {
+                body.addView(TextView(this).apply { text="Le service est actif. Android peut interrompre une opération ; la reprise reste manuelle." })
+                if(state in setOf("queued","running")) body.addView(button("Arrêter le téléchargement") {confirmCancel()})
+            }
+            else {
+                body.addView(button("Reprendre le téléchargement") { resumeJob() }.apply { isEnabled=!busy })
+                if(state in setOf("queued","running")) body.addView(button("Arrêter le téléchargement") {confirmCancel()})
+            }
+            if (state in setOf("failed","cancelled") && !NovelDownloadService.active.get()) {
+                body.addView(button("Retirer l’opération arrêtée") {
                     AlertDialog.Builder(this).setMessage("Retirer uniquement le suivi ? Les chapitres déjà téléchargés resteront dans le cache.")
                         .setNegativeButton("Annuler",null).setPositiveButton("Retirer") { _, _ ->
                             try { if (NovelDownloadService.active.get()) throw IllegalStateException("Le service est encore actif."); store.discardFailed(); render() } catch(e:Exception) { message(e.message ?: "Impossible de retirer l’opération.") }
@@ -65,6 +71,15 @@ class OperationsActivity :ThemedActivity() {
                 })
             }
         }
+    }
+    private fun confirmCancel() {
+        AlertDialog.Builder(this).setTitle("Arrêter le téléchargement ?")
+            .setMessage("Les chapitres déjà téléchargés seront conservés pour une reprise.")
+            .setNegativeButton("Continuer",null).setPositiveButton("Arrêter") {_,_->
+                try {store.cancel();NovelDownloadService.requestCancellation();message("Téléchargement arrêté ; cache conservé.")}
+                catch(e:Exception) {message("Arrêt impossible : ${e.message}")}
+                render()
+            }.show()
     }
     private fun resumeJob() {
         if (busy || NovelDownloadService.active.get()) return

@@ -28,6 +28,7 @@ import com.epinal.core.AnnotationRef
 import com.epinal.core.ChapterSearch
 import com.epinal.core.EpubArchive
 import com.epinal.core.EditionStore
+import com.epinal.core.ReadingMode
 import com.epinal.core.ImportedLegacyEntry
 import com.epinal.core.LegacyImportedIndex
 import com.epinal.core.NativeLibrary
@@ -47,6 +48,7 @@ class CfiReaderActivity : Activity() {
     private val appearancePrefs by lazy {getSharedPreferences("kotlin-reader-appearance",Context.MODE_PRIVATE)}
     private var readerFont=18
     private var readerTheme=0
+    private var readingMode=ReadingMode.longStrip
     private var legacyId=""
     private var entry:ImportedLegacyEntry?=null
     private var archive:EpubArchive?=null
@@ -81,6 +83,8 @@ class CfiReaderActivity : Activity() {
         val oldTheme=(flutter["flutter.reader.theme"] as? Number)?.toInt() ?: 0
         readerFont=(appearancePrefs.all["font"] as? Number)?.toInt()?.takeIf {it in 12..36} ?: oldFont.takeIf {it in 12..36} ?: 18
         readerTheme=(appearancePrefs.all["theme"] as? Number)?.toInt()?.takeIf {it in 0..3} ?: oldTheme.takeIf {it in 0..3} ?: 0
+        val savedMode=appearancePrefs.getString("mode",null) ?: flutter["flutter.reader.mode"] as? String
+        readingMode=ReadingMode.fromStorage(savedMode)
         setContentView(TextView(this).apply {text="Vérification du livre et des données…";setPadding(dp(20),dp(20),dp(20),dp(20))})
         io.execute {
             try {
@@ -156,7 +160,10 @@ class CfiReaderActivity : Activity() {
         root.addView(nav);setContentView(root);w.loadUrl("https://reader.epinal.invalid/reader/index.html")
     }
     private fun js(code:String) { web?.evaluateJavascript(code,null) }
-    private fun open(initial:String) { loaded=false;js("window.epinal.configure($readerFont,$readerTheme);window.epinal.open(${JSONObject.quote(initial)},${initialHighlights})") }
+    private fun open(initial:String) {
+        loaded=false
+        js("window.epinal.configure($readerFont,$readerTheme);window.epinal.configureMode(${JSONObject.quote(readingMode.name)});window.epinal.open(${JSONObject.quote(initial)},${initialHighlights})")
+    }
     private inner class Bridge {
         @JavascriptInterface fun post(raw:String) {
             if (raw.length>100_000) return
@@ -230,7 +237,7 @@ class CfiReaderActivity : Activity() {
     private fun readerOptions() {
         if(!loaded || transferToken!=null) {toast("Le lecteur n’est pas prêt.");return}
         AlertDialog.Builder(this).setTitle("Options de lecture")
-            .setItems(arrayOf("Taille du texte · $readerFont", "Thème · ${arrayOf("Clair","Sépia","Sombre","Confort")[readerTheme]}")) {_,which->
+            .setItems(arrayOf("Taille du texte · $readerFont", "Thème · ${arrayOf("Clair","Sépia","Sombre","Confort")[readerTheme]}", "Mode de lecture · ${readingMode.label}")) {_,which->
                 if(which==0) {
                     val sizes=(12..36 step 2).toList()
                     AlertDialog.Builder(this).setTitle("Taille du texte").setSingleChoiceItems(sizes.map {"$it"}.toTypedArray(),sizes.indexOf(readerFont)) {dialog,index->
@@ -239,15 +246,31 @@ class CfiReaderActivity : Activity() {
                         else toast("Enregistrement impossible.")
                         dialog.dismiss()
                     }.setNegativeButton("Annuler",null).show()
-                } else {
+                } else if(which==1) {
                     val labels=arrayOf("Clair","Sépia","Sombre","Confort")
                     AlertDialog.Builder(this).setTitle("Thème de lecture").setSingleChoiceItems(labels,readerTheme) {dialog,index->
                         if(appearancePrefs.edit().putInt("theme",index).commit()) {readerTheme=index;js("window.epinal.configure($readerFont,$readerTheme)")}
                         else toast("Enregistrement impossible.")
                         dialog.dismiss()
                     }.setNegativeButton("Annuler",null).show()
-                }
+                } else selectReadingMode()
             }.setNegativeButton("Fermer",null).show()
+    }
+    private fun selectReadingMode() {
+        val modes=ReadingMode.entries
+        val labels=modes.map {if(it==ReadingMode.flipBook) "${it.label} · sans animation" else it.label}.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Mode de lecture").setSingleChoiceItems(labels,modes.indexOf(readingMode)) {dialog,index ->
+            val chosen=modes[index];dialog.dismiss()
+            if(chosen==readingMode) return@setSingleChoiceItems
+            if(!validCfi(currentCfi)) {toast("Attendez que la position soit disponible.");return@setSingleChoiceItems}
+            try {
+                val highlights=JSONArray()
+                annotations(true).visible().take(2000).forEach {ref -> val c=ref.value.optString("cfi");if(validCfi(c)) highlights.put(c)}
+                if(!appearancePrefs.edit().putString("mode",chosen.name).commit()) {toast("Enregistrement impossible.");return@setSingleChoiceItems}
+                readingMode=chosen;initialHighlights=highlights;initialCfi=currentCfi;selectedCfi="";selectedText=""
+                position?.text="Changement du mode de lecture…";open(initialCfi)
+            } catch(e:Exception) {toast("Changement impossible : ${e.message}. Position et notes conservées.")}
+        }.setNegativeButton("Annuler",null).show()
     }
     private fun transferMenu() {
         if(!loaded || transferToken!=null) {toast("Le lecteur n’est pas prêt.");return}

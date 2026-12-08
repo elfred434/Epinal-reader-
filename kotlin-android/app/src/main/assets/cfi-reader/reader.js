@@ -1,7 +1,7 @@
 /* Experimental EPUB.js bridge. EPUB content runs in script-disabled sandboxed iframes. */
 (function () {
   'use strict';
-  let book, rendition, ready = false, generation = 0, transfer = null, readerFont=18, readerTheme=0, searchSerial=0;
+  let book, rendition, ready = false, generation = 0, transfer = null, readerFont=18, readerTheme=0, searchSerial=0, readingMode='longStrip';
   function send(event, data) {
     try { window.EpinalBridge.post(JSON.stringify({ event: event, data: data || {} })); } catch (_) {}
   }
@@ -24,6 +24,10 @@
       readerFont=font;readerTheme=theme;
       applyAppearance();
     },
+    configureMode: function (mode) {
+      if (!['leftToRight','rightToLeft','vertical','longStrip','flipBook'].includes(mode)) return;
+      readingMode=mode;
+    },
     open: function (initial, highlights) {
       const token = ++generation;
       ready = false; transfer = null; searchSerial++;
@@ -34,8 +38,34 @@
         const opening = book.open('https://reader.epinal.invalid/book/');
         opening.catch(function (error) { if (token === generation) send('error', { message: String(error).slice(0, 500) }); });
         rendition = book.renderTo('viewer', {
-          width: '100%', height: '100%', manager: 'continuous', flow: 'paginated',
+          width: '100%', height: '100%', manager: 'continuous',
+          flow: readingMode==='longStrip' ? 'scrolled' : 'paginated',
+          defaultDirection: readingMode==='rightToLeft' ? 'rtl' : 'ltr',
           spread: 'none', allowScriptedContent: false, allowPopups: false
+        });
+        const mode=readingMode;
+        rendition.on('started', function () {
+          if (token===generation && mode!=='longStrip') rendition.direction(mode==='rightToLeft' ? 'rtl' : 'ltr');
+        });
+        let touchStart=null;
+        rendition.on('touchstart', function (event, contents) {
+          touchStart=null;
+          if (!ready || transfer || mode==='longStrip' || !event.touches || event.touches.length!==1) return;
+          const w=contents && contents.window;
+          if (!w || !w.innerWidth || !w.innerHeight) return;
+          touchStart={x:event.touches[0].clientX/w.innerWidth,y:event.touches[0].clientY/w.innerHeight,contents:contents};
+        });
+        rendition.on('touchend', function (event, contents) {
+          const start=touchStart;touchStart=null;
+          if (!start || !ready || transfer || start.contents!==contents || !event.changedTouches || event.changedTouches.length!==1) return;
+          const w=contents.window, sel=w.getSelection();
+          if (!w.innerWidth || !w.innerHeight || (sel && !sel.isCollapsed && String(sel).trim())) return;
+          const dx=event.changedTouches[0].clientX/w.innerWidth-start.x,dy=event.changedTouches[0].clientY/w.innerHeight-start.y;
+          let turn=0;
+          if (mode==='vertical') {
+            if (Math.abs(dy)>=0.12 && Math.abs(dy)>=Math.abs(dx)*1.3) turn=dy<0 ? 1 : -1;
+          } else if (Math.abs(dx)>=0.12 && Math.abs(dx)>=Math.abs(dy)*1.3) turn=(mode==='rightToLeft' ? dx>0 : dx<0) ? 1 : -1;
+          if (turn>0) rendition.next();else if (turn<0) rendition.prev();
         });
         applyAppearance();
         rendition.on('relocated', function (loc) {

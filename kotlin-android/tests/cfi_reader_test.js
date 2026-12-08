@@ -15,7 +15,7 @@ function fakeBook() {
         display(value) { calls.push(['display',value]); return new Promise((resolve,reject)=>{resolveDisplay=resolve;rejectDisplay=reject;}); },
         currentLocation(){return {start:{cfi:'epubcfi(/6/2!/4/2:4)'}};},
         themes:{fontSize(v){calls.push(['fontSize',v]);},override(k,v){calls.push(['style',k,v]);},removeOverride(k){calls.push(['removeStyle',k]);}},
-        annotations:{highlight(value){highlights.push(value);}, remove(value,type){calls.push(["remove",value,type]);}}, destroy(){}, next(){}, prev(){} };
+        annotations:{highlight(value){highlights.push(value);}, remove(value,type){calls.push(["remove",value,type]);}}, destroy(){}, direction(v){calls.push(['direction',v]);}, next(){calls.push(['next']);}, prev(){calls.push(['prev']);} };
       book.rendition=r; return r;
     }, destroy(){}, loaded:{navigation:Promise.resolve({toc:[]})},
     load(){return Promise.resolve();},spine:{spineItems:[{document:{documentElement:{textContent:'chapitre et texte'}},load(){return Promise.resolve();},find(){return [{cfi:'epubcfi(/6/2!/4/2:4)',excerpt:'chapitre et texte'}];},unload(){}}]},
@@ -32,6 +32,7 @@ vm.createContext(context); vm.runInContext(script,context);
   const api=context.window.epinal, pos='epubcfi(/6/2!/4/2:12)', note='epubcfi(/6/2!/4/2,/1:0,/1:3)';
   api.open(pos,[note]);
   const first=instances[0];
+  assert.equal(first.calls.find(x=>x[0]==='settings')[1].flow,'scrolled');
   assert.equal(first.calls.find(x=>x[0]==='settings')[1].allowScriptedContent,false);
   api.configure(24,2); assert.ok(first.calls.some(x=>x[0]==='fontSize' && x[1]==='24px'));
   assert.ok(first.calls.some(x=>x[0]==='style' && x[1]==='background-color' && x[2]==='#171717'));
@@ -69,5 +70,31 @@ vm.createContext(context); vm.runInContext(script,context);
   assert.ok(messages.some(m=>m.event==='error'));
   const count=messages.filter(m=>m.event==='position').length;
   second.handlers.relocated({start:{cfi:pos}}); assert.equal(messages.filter(m=>m.event==='position').length,count);
+  async function modeTest(mode,expectedFlow,direction,swipes) {
+    api.configureMode(mode);api.open(pos,[]);
+    const instance=instances[instances.length-1];
+    const settings=instance.calls.find(x=>x[0]==='settings')[1];
+    assert.equal(settings.flow,expectedFlow);assert.equal(settings.defaultDirection,direction);
+    instance.handlers.started();
+    if(mode!=='longStrip') assert.ok(instance.calls.some(x=>x[0]==='direction' && x[1]===direction));
+    instance.resolve();await Promise.resolve();await Promise.resolve();
+    const contents={window:{innerWidth:1000,innerHeight:1000,getSelection(){return {isCollapsed:true,toString(){return '';}};}}};
+    for(const [dx,dy,expected] of swipes) {
+      const before=instance.calls.length;
+      instance.handlers.touchstart({touches:[{clientX:500,clientY:500}]},contents);
+      instance.handlers.touchend({changedTouches:[{clientX:500+dx,clientY:500+dy}]},contents);
+      assert.deepEqual(instance.calls.slice(before).map(x=>x[0]),expected ? [expected] : []);
+    }
+    contents.window.getSelection=()=>({isCollapsed:false,toString(){return 'passage';}});
+    const before=instance.calls.length;
+    instance.handlers.touchstart({touches:[{clientX:500,clientY:500}]},contents);
+    instance.handlers.touchend({changedTouches:[{clientX:100,clientY:500}]},contents);
+    assert.equal(instance.calls.length,before);
+  }
+  await modeTest('leftToRight','paginated','ltr',[[-500,0,'next'],[500,0,'prev'],[-10,0,null],[300,300,null]]);
+  await modeTest('rightToLeft','paginated','rtl',[[500,0,'next'],[-500,0,'prev']]);
+  await modeTest('vertical','paginated','ltr',[[0,-500,'next'],[0,500,'prev'],[300,300,null]]);
+  await modeTest('longStrip','scrolled','ltr',[[0,-500,null]]);
+  await modeTest('flipBook','paginated','ltr',[[-500,0,'next']]);
   console.log('CFI reader bridge tests passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});

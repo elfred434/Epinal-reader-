@@ -101,8 +101,8 @@ class OnlineChaptersActivity:Activity() {
                 try {progress.setRead(book,chapter,true,System.currentTimeMillis(),prefs())} catch(e:Exception) {saveError=e.message ?: "erreur"}
                 runOnUiThread {
                     if(current!=serial || isFinishing || isDestroyed) return@runOnUiThread
-                    header {loadChapters()};root.addView(TextView(this).apply {text=chapter.title;textSize=20f})
-                    if(saveError!=null) root.addView(TextView(this).apply {text="Progression non enregistrée : $saveError"})
+                    header {loadChapters()};root.addView(TextView(this).apply {this.text=chapter.title;textSize=20f})
+                    if(saveError!=null) root.addView(TextView(this).apply {this.text="Progression non enregistrée : $saveError"})
                     val body=TextView(this).apply {this.text=text;textSize=18f;setPadding(0,dp(12),0,dp(20));setTextIsSelectable(true)}
                     root.addView(ScrollView(this).apply {addView(body)},LinearLayout.LayoutParams(-1,0,1f))
                     val nav=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL};val index=chapters.indexOf(chapter)

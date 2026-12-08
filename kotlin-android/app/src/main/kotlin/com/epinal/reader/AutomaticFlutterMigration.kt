@@ -28,12 +28,15 @@ object AutomaticFlutterMigration {
         if(!snapshot.exists()) LegacySnapshot.create(source,TypedPreferences.encode(prefs.all),parent)
         else LegacySnapshot.verify(snapshot)
         val fingerprint=ReadingPositionCode.hashFile(File(snapshot,"manifest.json"))
-        val marker=File(target,"automatic-copy-v1.done")
+        // v1 was written even for failed imports; re-evaluate those journals once.
+        val marker=File(target,"automatic-copy-v2.done")
         if(marker.exists()) {
             if(!marker.isFile || marker.length()>100 || marker.readText(Charsets.UTF_8)!=fingerprint) throw IllegalStateException("Journal de migration automatique incohérent ; données préservées.")
             return@synchronized null
         }
         val result=LegacyBookImporter.importCopies(snapshot,target)
+        // Pending online books are intentionally not errors. Failed copies remain retryable.
+        if(result.problems>0) return@synchronized Outcome(result.imported,result.pending,result.problems)
         val temp=File(target,".automatic-${UUID.randomUUID()}.tmp")
         try {
             FileOutputStream(temp).use {it.write(fingerprint.toByteArray(Charsets.UTF_8));it.flush();it.fd.sync()}

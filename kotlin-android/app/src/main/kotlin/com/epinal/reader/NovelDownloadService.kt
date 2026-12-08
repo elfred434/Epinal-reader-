@@ -64,7 +64,13 @@ class NovelDownloadService : Service() {
                 job.optString("description", ""), job.optInt("chapterCount", 0), job.optString("coverImageUrl", ""))
             acquireLocks()
             val token = run
-            val downloader = NovelDownloader(NovelApi(), DownloadCache(File(filesDir, "native-downloads")),
+            val updateIdentity=job.optString("updateIdentity")
+            val cacheRoot=if(updateIdentity.isNotBlank()) {
+                val operation=job.getString("operationId")
+                if(java.util.UUID.fromString(operation).toString()!=operation) throw IllegalStateException("Opération invalide.")
+                File(filesDir,"native-refresh-downloads/$operation")
+            } else File(filesDir,"native-downloads")
+            val downloader = NovelDownloader(NovelApi(), DownloadCache(cacheRoot),
                 onWaiting = { message ->
                     if (!stopRequested.get() && store.patchRun(token, mapOf("message" to message))) updateNotification(message)
                 },

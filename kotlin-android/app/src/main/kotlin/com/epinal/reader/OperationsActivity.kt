@@ -52,7 +52,23 @@ class OperationsActivity :ThemedActivity() {
         body.addView(TextView(this).apply { text=job.optString("title"); textSize=19f; setPadding(0,dp(15),0,dp(5)) })
         body.addView(TextView(this).apply { text="État : $state\n${job.optString("message")}\n${job.optInt("done")} / ${job.optInt("total")} chapitres" })
         if (state in setOf("ready","imported")) {
-            body.addView(button("Ajouter à la bibliothèque") { finalise() }.apply { isEnabled=!busy })
+            val identity=job.optString("updateIdentity")
+            if(identity.isNotBlank()) {
+                body.addView(button("Examiner la mise à jour") {
+                    val intent=Intent(this,EditionUpdateActivity::class.java).putExtra("reviewOperation",true)
+                    if(identity.startsWith("legacy:")) intent.putExtra("legacyId",identity.removePrefix("legacy:"))
+                    else if(identity.startsWith("native:")) intent.putExtra("bookId",identity.removePrefix("native:"))
+                    else {message("Identité invalide ; résultat conservé.");return@button}
+                    startActivity(intent)
+                })
+                body.addView(button("Retirer le résultat téléchargé") {
+                    AlertDialog.Builder(this).setTitle("Retirer cette mise à jour ?")
+                        .setMessage("Le résultat téléchargé sera retiré. Le livre et les chapitres en cache restent conservés.")
+                        .setNegativeButton("Annuler",null).setPositiveButton("Retirer") {_,_->
+                            try {store.discardReadyUpdate(identity,job.getString("operationId"));render()} catch(e:Exception) {message("Retrait impossible : ${e.message}")}
+                        }.show()
+                })
+            } else body.addView(button("Ajouter à la bibliothèque") { finalise() }.apply { isEnabled=!busy })
         } else if (state in setOf("queued","running","failed","cancelled")) {
             if (NovelDownloadService.active.get()) {
                 body.addView(TextView(this).apply { text="Le service est actif. Android peut interrompre une opération ; la reprise reste manuelle." })

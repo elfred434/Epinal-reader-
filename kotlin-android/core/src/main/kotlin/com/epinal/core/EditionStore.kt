@@ -11,7 +11,10 @@ data class EditionResume(val cfi:String?,val progress:Double)
 data class EditionView(val file:File,val hash:String,val hasPrevious:Boolean,val pendingResume:EditionResume?)
 class EditionStore(private val root:File) {
     companion object {private val lock=Any();private val hashPattern=Regex("^[a-f0-9]{64}$")}
-    private data class Record(val base:String,val active:String,val previous:String?,val previousResume:EditionResume?,val pending:EditionResume?)
+    private data class Record(val base:String,val active:String,val previous:String?,val previousResume:EditionResume?,val pending:EditionResume?,val appliedOperation:String?=null)
+    private fun validOperation(id:String) {
+        try {if(UUID.fromString(id).toString()!=id) throw IOException("Opération invalide.")} catch(e:IllegalArgumentException) {throw IOException("Opération invalide.",e)}
+    }
     private fun recordFile(identity:String):File {
         if(!Regex("^(legacy:[A-Za-z0-9-]{1,128}|native:[a-f0-9]{64})$").matches(identity)) throw IOException("Identité de livre invalide.")
         val digest=java.security.MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}
@@ -39,7 +42,8 @@ class EditionStore(private val root:File) {
             val previousResume=if(j.isNull("previousResume")) null else decodeResume(j.getJSONObject("previousResume"))
             val pending=if(j.isNull("pending")) null else decodeResume(j.getJSONObject("pending"))
             if((previous==null)!=(previousResume==null)) throw IOException("Sauvegarde de position incohérente.")
-            return Record(baseHash,active,previous,previousResume,pending)
+            val applied=if(j.isNull("appliedOperation")) null else j.getString("appliedOperation").also {validOperation(it)}
+            return Record(baseHash,active,previous,previousResume,pending,applied)
         } catch(e:IOException) {throw e} catch(e:Exception) {throw IOException("Journal des éditions illisible ; fichiers conservés.",e)}
     }
     private fun immutable(hash:String)=File(root,"books/$hash.epub")
@@ -57,18 +61,21 @@ class EditionStore(private val root:File) {
         return EditionView(file,active,record?.previous!=null,record?.pending)
     }
     fun current(identity:String,base:File,baseHash:String):EditionView = synchronized(lock) {view(read(identity,baseHash),base,baseHash)}
+    fun wasApplied(identity:String,base:File,baseHash:String,operationId:String):Boolean = synchronized(lock) {
+        validOperation(operationId);val record=read(identity,baseHash);view(record,base,baseHash);record?.appliedOperation==operationId
+    }
     private fun write(identity:String,record:Record) {
         val dest=recordFile(identity);val parent=dest.parentFile ?: throw IOException("Dossier invalide.")
         if(!parent.isDirectory && !parent.mkdirs()) throw IOException("Dossier d’éditions inaccessible.")
         val data=JSONObject().put("version",1).put("identity",identity).put("base",record.base).put("active",record.active)
             .put("previous",record.previous ?: JSONObject.NULL).put("previousResume",record.previousResume?.let(::encodeResume) ?: JSONObject.NULL)
-            .put("pending",record.pending?.let(::encodeResume) ?: JSONObject.NULL).toString().toByteArray(Charsets.UTF_8)
+            .put("pending",record.pending?.let(::encodeResume) ?: JSONObject.NULL).put("appliedOperation",record.appliedOperation ?: JSONObject.NULL).toString().toByteArray(Charsets.UTF_8)
         val temp=File(parent,".record-${UUID.randomUUID()}.tmp")
         try {FileOutputStream(temp).use {it.write(data);it.flush();it.fd.sync()};if(!temp.renameTo(dest)) throw IOException("Activation de l’édition impossible.")}
         finally {temp.delete()}
     }
-    fun apply(identity:String,base:File,baseHash:String,incoming:File,review:EditionComparison,choices:Map<String,Boolean>,resume:EditionResume, beforeCommit:()->Unit={}):EditionView = synchronized(lock) {
-        validResume(resume)
+    fun apply(identity:String,base:File,baseHash:String,incoming:File,review:EditionComparison,choices:Map<String,Boolean>,resume:EditionResume, operationId:String?=null, beforeCommit:()->Unit={}):EditionView = synchronized(lock) {
+        validResume(resume);if(operationId!=null) validOperation(operationId)
         val record=read(identity,baseHash);val original=view(record,base,baseHash)
         if(original.pendingResume!=null) throw IOException("Ouvrez le livre restauré avant une nouvelle mise à jour.")
         if(original.hash!=review.oldHash) throw IOException("L’édition a changé depuis la comparaison.")
@@ -82,7 +89,7 @@ class EditionStore(private val root:File) {
                 if(!dest.isFile || ReadingPositionCode.hashFile(dest)!=hash) throw IOException("Édition existante altérée ; aucun remplacement effectué.")
             } else if(!stage.renameTo(dest)) throw IOException("Enregistrement de l’édition impossible.")
             beforeCommit() // Tests interruption immediately before record activation.
-            write(identity,Record(baseHash,hash,original.hash,resume,null))
+            write(identity,Record(baseHash,hash,original.hash,resume,null,operationId ?: record?.appliedOperation))
             view(read(identity,baseHash),base,baseHash)
         } finally {stage.delete()}
     }
@@ -94,7 +101,7 @@ class EditionStore(private val root:File) {
         val resume=record.previousResume ?: throw IOException("Position précédente absente.")
         checkedFile(previous,base,baseHash)
         beforeCommit()
-        write(identity,Record(baseHash,previous,null,null,resume))
+        write(identity,Record(baseHash,previous,null,null,resume,record.appliedOperation))
         view(read(identity,baseHash),base,baseHash)
     }
     /** Called only after the reader has durably saved the pending position. */

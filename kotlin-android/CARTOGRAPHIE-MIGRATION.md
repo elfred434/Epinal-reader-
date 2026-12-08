@@ -38,8 +38,8 @@
 | `novel_online_page.dart` | catalogue/recherche/filtres, favoris, détails, lecture de chapitre, historique, sauvegardes, livres en attente | catalogue avec filtres, catégories, chapitres et historique en Kotlin ; cache de lecture et parité à poursuivre |
 | `novel_progress.dart` | chapitres lus, catégories/favoris, liste sauvegardée, historique, export/import de métadonnées | surcouche Kotlin amorcée depuis Flutter pour catégories, lectures, liste et historique ; export/import JSON avec fusion et validation à tester |
 | `novel_text_export.dart` | export texte et lecture de chapitre local | conversion TXT et lecture de chapitre local ; repli hors ligne depuis les copies Flutter associées au roman ; autres cas à valider |
-| `background_download.dart` | journal de tâche, exécution en arrière-plan, notification, cache, reprise et résultat | service prototype ; récupération synthétique d’un nouveau roman et d’un roman Flutter en attente ; mises à jour de livres existants et cas réels manquants |
-| `operation_page.dart` | suivi, reprise, annulation, finalisation, confirmation d’édition | suivi/finalisation expérimentaux pour nouveaux livres et romans Flutter en attente ; autres cas manquants |
+| `background_download.dart` | journal de tâche, exécution en arrière-plan, notification, cache, reprise et résultat | service Kotlin avec reprise, annulation et préparation des mises à jour de romans Flutter liés ; cas réels et parité à vérifier |
+| `operation_page.dart` | suivi, reprise, annulation, finalisation, confirmation d’édition | suivi, annulation, finalisation et revue des mises à jour téléchargées ; autres cas à vérifier |
 | `update.dart` | canal test/stable, contrôle versions, URL et SHA-256, téléchargement et installation | canal test en Kotlin : sélection, téléchargement borné, SHA-256, contrôle du package, version et certificat, installation soumise à Android ; tests d’installation réels et canal stable restent à valider |
 
 ## Données persistantes et invariants

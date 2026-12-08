@@ -16,9 +16,10 @@ class NovelJobStore(private val root: File) {
         if (statusFile.length() > 100_000) throw IOException("État de téléchargement trop volumineux.")
         return JSONObject(statusFile.readText(Charsets.UTF_8))
     }
-    fun create(novel: Novel, refresh: Boolean = false, legacyOrigin: String? = null, legacyBookId:String? = null) = synchronized(lock) {
+    fun create(novel: Novel, refresh: Boolean = false, legacyOrigin: String? = null, legacyBookId:String? = null, updateIdentity:String? = null) = synchronized(lock) {
         if (legacyOrigin != null && !Regex("^[a-f0-9]{64}$").matches(legacyOrigin)) throw IOException("Identifiant de migration invalide.")
         if (legacyBookId != null && (legacyOrigin == null || !Regex("^[A-Za-z0-9-]{1,128}$").matches(legacyBookId))) throw IOException("Identité Flutter invalide.")
+        if(updateIdentity!=null && (!refresh || legacyOrigin!=null || legacyBookId!=null || !Regex("^(legacy:[A-Za-z0-9-]{1,128}|native:[a-f0-9]{64})$").matches(updateIdentity))) throw IOException("Identité de mise à jour invalide.")
         NovelApi.validSlug(novel.slug)
         val old = read()
         if (old != null) throw IOException("Une opération existe déjà ; elle doit être finalisée ou retirée.")
@@ -28,6 +29,7 @@ class NovelJobStore(private val root: File) {
             .put("coverImageUrl", novel.coverUrl).put("refresh", refresh).put("done", 0).put("total", 0)
         if (legacyOrigin != null) item.put("legacyOrigin",legacyOrigin)
         if (legacyBookId != null) item.put("legacyBookId",legacyBookId)
+        if (updateIdentity != null) item.put("updateIdentity",updateIdentity).put("operationId",UUID.randomUUID().toString())
         write(item)
     }
     /** Stage a verified legacy result only while its imported job is queued; never steal a live run. */
@@ -90,6 +92,7 @@ class NovelJobStore(private val root: File) {
     /** Finalise a new book only. Idempotent across a crash; never edits an existing book. */
     fun importReady(library: NativeLibrary, expectedLegacyOrigin:String? = null, expectedLegacyBookId:String? = null, beforeCleanup:(NativeBook)->Unit = {}): NativeBook = synchronized(lock) {
         val state = read() ?: throw IOException("Opération introuvable.")
+        if(state.optString("updateIdentity").isNotBlank()) throw IOException("Une mise à jour doit être examinée avant finalisation.")
         if(state.optString("legacyBookId") != expectedLegacyBookId.orEmpty() || (expectedLegacyBookId != null && state.optString("legacyOrigin") != expectedLegacyOrigin))
             throw IOException("Identité de finalisation différente ; résultat conservé.")
         val current = state.optString("state")
@@ -121,6 +124,29 @@ class NovelJobStore(private val root: File) {
         if (resultFile.exists() && !resultFile.delete()) throw IOException("Impossible de terminer le nettoyage ; réessayez.")
         if (!statusFile.delete()) throw IOException("Impossible de terminer le nettoyage ; réessayez.")
         book
+    }
+    /** Excludes discard/cancel while committing an explicitly reviewed update. */
+    fun applyUpdate(identity:String,operationId:String,expectedHash:String,apply:()->Unit,editionApplied:()->Boolean) = synchronized(lock) {
+        val state=read() ?: throw IOException("Opération introuvable.")
+        if(state.optString("state")!="ready" || state.optString("updateIdentity")!=identity || state.optString("operationId")!=operationId || !resultFile.isFile || ReadingPositionCode.hashFile(resultFile)!=expectedHash)
+            throw IOException("Le résultat de mise à jour a changé ; données conservées.")
+        apply()
+        completeUpdate(identity,operationId,editionApplied)
+    }
+    /** Recovery succeeds only if the edition record proves this operation was committed. */
+    fun completeUpdate(identity:String,operationId:String,editionApplied:()->Boolean) = synchronized(lock) {
+        val state=read() ?: throw IOException("Opération introuvable.")
+        if(state.optString("state")!="ready" || state.optString("updateIdentity")!=identity || state.optString("operationId")!=operationId || !editionApplied())
+            throw IOException("Mise à jour non confirmée ; résultat conservé.")
+        if(resultFile.exists() && !resultFile.delete()) throw IOException("Nettoyage impossible ; réessayez.")
+        if(!statusFile.delete()) throw IOException("Nettoyage impossible ; réessayez.")
+    }
+    /** Explicit user discard of a staged update; the current book and cache remain untouched. */
+    fun discardReadyUpdate(identity:String,operationId:String) = synchronized(lock) {
+        val state=read() ?: throw IOException("Opération introuvable.")
+        if(state.optString("state")!="ready" || state.optString("updateIdentity")!=identity || state.optString("operationId")!=operationId) throw IOException("Opération différente ; résultat conservé.")
+        if(resultFile.exists() && !resultFile.delete()) throw IOException("Impossible de retirer le résultat.")
+        if(!statusFile.delete()) throw IOException("Impossible de retirer le suivi.")
     }
     fun retry() = synchronized(lock) {
         val state = read() ?: throw IOException("Opération introuvable.")

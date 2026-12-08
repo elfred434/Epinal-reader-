@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
+import android.os.Build
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -13,6 +14,8 @@ import com.epinal.core.EditionStore
 import com.epinal.core.EditionUpdates
 import com.epinal.core.LegacyImportedIndex
 import com.epinal.core.NativeLibrary
+import com.epinal.core.Novel
+import com.epinal.core.NovelJobStore
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -20,12 +23,16 @@ import java.util.concurrent.Executors
 
 /** Review each changed resource before switching a stable book identity to a new immutable edition. */
 class EditionUpdateActivity:ThemedActivity() {
-    private data class Target(val identity:String,val base:File,val hash:String,val title:String,val prefKey:String,val originalCfi:String?,val originalProgress:Double)
+    private data class Target(val identity:String,val base:File,val hash:String,val title:String,val prefKey:String,val originalCfi:String?,val originalProgress:Double,val slug:String?,val author:String)
     private val io=Executors.newSingleThreadExecutor()
     private val store by lazy {EditionStore(File(filesDir,"edition-overlays"))}
+    private val jobs by lazy {NovelJobStore(File(filesDir,"native-operations"))}
     private lateinit var status:TextView
     private lateinit var choose:Button
     private lateinit var restore:Button
+    private lateinit var download:Button
+    private var operationId:String?=null
+    private var operationRequested=false
     private var target:Target?=null
     private var busy=false
     private var candidate:File?=null
@@ -40,8 +47,10 @@ class EditionUpdateActivity:ThemedActivity() {
         root.addView(TextView(this).apply {text="Les anciennes sections doivent garder le même ordre. Chaque modification sera soumise à votre choix ; l’édition précédente est conservée."})
         status=TextView(this).apply {text="Vérification du livre…";setPadding(0,dp(20),0,dp(20))};root.addView(status)
         choose=button("Choisir le nouvel EPUB") {pick()};choose.isEnabled=false;root.addView(choose)
+        download=button("Télécharger la nouvelle édition") {downloadUpdate()};download.isEnabled=false;download.visibility=android.view.View.GONE;root.addView(download)
         restore=button("Restaurer l’édition précédente") {confirmRestore()};restore.isEnabled=false;root.addView(restore)
-        setContentView(root);loadTarget()
+        operationRequested=intent.getBooleanExtra("reviewOperation",false)
+        setContentView(android.widget.ScrollView(this).apply {addView(root)});loadTarget()
     }
     private fun resolveTarget():Target {
         val legacy=intent.getStringExtra("legacyId");val native=intent.getStringExtra("bookId")
@@ -52,18 +61,51 @@ class EditionUpdateActivity:ThemedActivity() {
         val lib=NativeLibrary(if(item!=null) File(filesDir,"legacy-import/native-library") else File(filesDir,"native-library"))
         val book=lib.books().firstOrNull {it.id==id} ?: throw IllegalStateException("Livre introuvable.")
         return Target(if(item!=null) "legacy:${item.book.id}" else "native:$id",lib.file(book),id,item?.book?.title ?: book.title,
-            if(item!=null) item.book.id else "native.$id",item?.book?.cfi,item?.book?.progress ?: 0.0)
+            if(item!=null) item.book.id else "native.$id",item?.book?.cfi,item?.book?.progress ?: 0.0,item?.book?.onlineSlug,item?.book?.author ?: book.author)
     }
     private fun loadTarget(message:String?=null) {
         io.execute {
             try {
                 val t=resolveTarget();val view=store.current(t.identity,t.base,t.hash)
+                var operationToReview:String?=null;var recovered=false
+                if(operationRequested) {
+                    val job=jobs.read() ?: throw IllegalStateException("Opération introuvable.")
+                    if(job.optString("state")!="ready" || job.optString("updateIdentity")!=t.identity) throw IllegalStateException("Opération différente ; résultat conservé.")
+                    val op=job.getString("operationId")
+                    if(store.wasApplied(t.identity,t.base,t.hash,op)) {
+                        jobs.completeUpdate(t.identity,op) {store.wasApplied(t.identity,t.base,t.hash,op)};recovered=true
+                    } else operationToReview=op
+                }
                 runOnUiThread {if(!isFinishing && !isDestroyed) {
                     target=t;choose.isEnabled=view.pendingResume==null;restore.isEnabled=view.hasPrevious && view.pendingResume==null
+                    download.visibility=if(t.slug!=null) android.view.View.VISIBLE else android.view.View.GONE
+                    download.isEnabled=t.slug!=null && view.pendingResume==null
                     status.text=if(view.pendingResume!=null) "Ouvrez d’abord le livre restauré pour retrouver sa position." else message ?: "Livre : ${t.title}"
+                    if(recovered) {operationRequested=false;AlertDialog.Builder(this).setMessage("Mise à jour déjà appliquée ; opération finalisée.").setPositiveButton("OK") {_,_->finish()}.show()}
+                    else if(operationToReview!=null && view.pendingResume==null) {operationRequested=false;beginComparison(t,operationToReview!!) {jobs.resultFile.inputStream()}}
                 }}
             } catch(e:Exception) {runOnUiThread {if(!isFinishing && !isDestroyed) status.text="Livre indisponible : ${e.message}. Les données restent intactes."}}
         }
+    }
+    private fun downloadUpdate() {
+        val t=target ?: return;val slug=t.slug ?: return
+        if(busy) return
+        AlertDialog.Builder(this).setTitle("Télécharger une nouvelle édition ?")
+            .setMessage("Le résultat sera comparé au livre actuel. Vous choisirez les modifications avant toute application.")
+            .setNegativeButton("Annuler",null).setPositiveButton("Télécharger") {_,_->
+                lockUi(true);status.text="Préparation de l’opération…"
+                io.execute {
+                    try {
+                        if(NovelDownloadService.active.get()) throw IllegalStateException("Un téléchargement est déjà actif.")
+                        jobs.create(Novel(slug,t.title,t.author,"",0),refresh=true,updateIdentity=t.identity)
+                        runOnUiThread {if(!isFinishing && !isDestroyed) {
+                            busy=false
+                            try {val intent=Intent(this,NovelDownloadService::class.java);if(Build.VERSION.SDK_INT>=26) startForegroundService(intent) else startService(intent)} catch(_:Exception) {}
+                            startActivity(Intent(this,OperationsActivity::class.java));finish()
+                        }}
+                    } catch(e:Exception) {runOnUiThread {if(!isFinishing && !isDestroyed) {busy=false;loadTarget("Téléchargement impossible : ${e.message}")}}}
+                }
+            }.show()
     }
     private fun pick() {
         if(busy || target==null) return
@@ -71,17 +113,24 @@ class EditionUpdateActivity:ThemedActivity() {
             .putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("application/epub+zip","application/octet-stream"))
         try {@Suppress("DEPRECATION") startActivityForResult(intent,pickRequest)} catch(e:Exception) {status.text="Sélecteur indisponible : ${e.message}"}
     }
-    private fun lockUi(value:Boolean) {busy=value;choose.isEnabled=!value;restore.isEnabled=false}
+    private fun lockUi(value:Boolean) {busy=value;choose.isEnabled=!value;restore.isEnabled=false;download.isEnabled=false}
     @Deprecated("Android activity result")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
         val uri=data?.data;val t=target
         if(requestCode!=pickRequest || resultCode!=RESULT_OK || uri==null || t==null || busy) return
+        beginComparison(t,null) {contentResolver.openInputStream(uri)}
+    }
+    private fun beginComparison(t:Target,op:String?,input:()->java.io.InputStream?) {
         lockUi(true);status.text="Copie et comparaison de l’EPUB…"
         io.execute {
             val copy=File(cacheDir,"edition-input-${UUID.randomUUID()}.epub")
             try {
-                contentResolver.openInputStream(uri)?.use {input -> FileOutputStream(copy).use {out ->
+                if(op!=null) {
+                    val job=jobs.read() ?: throw IllegalStateException("Opération introuvable.")
+                    if(job.optString("state")!="ready" || job.optString("operationId")!=op || job.optString("updateIdentity")!=t.identity) throw IllegalStateException("Opération différente.")
+                }
+                input()?.use {input -> FileOutputStream(copy).use {out ->
                     val buffer=ByteArray(8192);var size=0L
                     while(true) {val n=input.read(buffer);if(n<0) break;size+=n;if(size>50L*1024*1024) throw IllegalStateException("EPUB supérieur à 50 Mo.");out.write(buffer,0,n)}
                     if(size==0L) throw IllegalStateException("Fichier vide.")
@@ -92,7 +141,7 @@ class EditionUpdateActivity:ThemedActivity() {
                 val review=EditionUpdates.compare(current.file,copy)
                 runOnUiThread {
                     if(isFinishing || isDestroyed) {copy.delete();return@runOnUiThread}
-                    candidate?.delete();candidate=copy;busy=false;choose.isEnabled=true
+                    candidate?.delete();candidate=copy;operationId=op;busy=false;choose.isEnabled=true
                     if(review.added.isEmpty() && review.conflicts.isEmpty()) {candidate?.delete();candidate=null;loadTarget("Aucune nouveauté détectée.")}
                     else reviewSummary(t,review)
                 }
@@ -101,7 +150,7 @@ class EditionUpdateActivity:ThemedActivity() {
             }
         }
     }
-    private fun cancelReview() {candidate?.delete();candidate=null;loadTarget()}
+    private fun cancelReview() {candidate?.delete();candidate=null;operationId=null;loadTarget()}
     private fun reviewSummary(t:Target,review:EditionComparison) {
         val added=review.added.take(30).joinToString("\n") {"• $it"}
         val message="${review.added.size} nouvelle(s) section(s), ${review.conflicts.size} modification(s)."+
@@ -133,15 +182,21 @@ class EditionUpdateActivity:ThemedActivity() {
             .setNegativeButton("Annuler") {_,_->cancelReview()}.setOnCancelListener {cancelReview()}
             .setPositiveButton("Appliquer") {_,_->
                 val incoming=candidate ?: return@setPositiveButton
+                val operation=operationId
                 lockUi(true);status.text="Construction et vérification de la nouvelle édition…"
                 io.execute {
+                    var applied=false
                     try {
-                        store.apply(t.identity,t.base,t.hash,incoming,review,choices,resumeFor(t))
-                        incoming.delete();candidate=null
+                        if(operation!=null) jobs.applyUpdate(t.identity,operation,review.incomingHash,{
+                            store.apply(t.identity,t.base,t.hash,incoming,review,choices,resumeFor(t),operation);applied=true
+                        }) {store.wasApplied(t.identity,t.base,t.hash,operation)}
+                        else {store.apply(t.identity,t.base,t.hash,incoming,review,choices,resumeFor(t));applied=true}
+                        incoming.delete();candidate=null;operationId=null
                         runOnUiThread {if(!isFinishing && !isDestroyed) {busy=false;loadTarget();AlertDialog.Builder(this).setMessage("Édition mise à jour. Rouvrez le livre pour continuer.").setPositiveButton("OK",null).show()}}
                     } catch(e:Exception) {
-                        incoming.delete();candidate=null
-                        runOnUiThread {if(!isFinishing && !isDestroyed) {busy=false;choose.isEnabled=true;loadTarget("Mise à jour impossible : ${e.message}. Livre intact.")}}
+                        incoming.delete();candidate=null;operationId=null
+                        val error=if(applied) "Mise à jour appliquée ; finalisation à reprendre depuis Opérations : ${e.message}" else "Mise à jour impossible : ${e.message}. Livre intact."
+                        runOnUiThread {if(!isFinishing && !isDestroyed) {busy=false;choose.isEnabled=true;loadTarget(error)}}
                     }
                 }
             }.show()

@@ -2,6 +2,7 @@ package com.epinal.reader
 
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -44,7 +45,10 @@ class CategoriesDeviceTest {
                 click("Fiction · 1 livre(s)");click("Afficher les livres")
                 click("Roman catégorie\nFiction")
                 click("Vide");click("Enregistrer")
-                val saved=CategoryStore(File(overlay,"categories.json")).state()
+                val store=CategoryStore(File(overlay,"categories.json"))
+                val deadline=SystemClock.uptimeMillis()+10000
+                while(SystemClock.uptimeMillis()<deadline && store.state().books["legacy:$id"]?.contains("Vide")!=true) SystemClock.sleep(100)
+                val saved=store.state()
                 assertTrue(saved.names.containsAll(listOf("Fiction","Vide")))
                 assertEquals(setOf("Fiction","Vide"),saved.books["legacy:$id"]!!.toSet())
             }

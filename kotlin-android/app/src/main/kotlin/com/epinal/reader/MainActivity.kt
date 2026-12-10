@@ -297,7 +297,9 @@ class MainActivity :ThemedActivity() {
         val compressed=bitmap.compress(Bitmap.CompressFormat.JPEG,80,out)
         bitmap.recycle()
         if(!compressed) throw IllegalStateException("Image illisible.")
-        return out.toByteArray().ifEmpty { throw IllegalStateException("Image illisible.") }
+        val result=out.toByteArray()
+        if(result.isEmpty()) throw IllegalStateException("Image illisible.")
+        return result
     }
     /** Pending Flutter books open their online chapter list, like the Flutter detail page. */
     private fun openPendingChapters(book: LegacyBook) {

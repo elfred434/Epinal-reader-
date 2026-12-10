@@ -60,7 +60,7 @@ class EditionStoreTest {
             assertEquals(applied1.hash,applied2.hash)
             val overlay=dir.resolve("overlay/books/${applied1.hash}.epub");assertTrue(overlay.isFile)
             assertEquals(0,store.remove(id1))
-            assertTrue("Shared overlay must survive while another record references it",overlay.isFile)
+            assertTrue(overlay.isFile,"Shared overlay must survive while another record references it")
             assertEquals(applied2.hash,store.current(id2,base,hash).hash)
             assertEquals(1,store.remove(id2))
             assertFalse(overlay.isFile)

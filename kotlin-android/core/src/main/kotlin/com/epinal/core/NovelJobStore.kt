@@ -141,6 +141,14 @@ class NovelJobStore(private val root: File) {
         if(resultFile.exists() && !resultFile.delete()) throw IOException("Nettoyage impossible ; réessayez.")
         if(!statusFile.delete()) throw IOException("Nettoyage impossible ; réessayez.")
     }
+    /** Explicit user discard of a staged new-book or legacy result; the book and chapter cache stay untouched. */
+    fun discardReadyNewBook() = synchronized(lock) {
+        val state=read() ?: throw IOException("Opération introuvable.")
+        if(state.optString("state")!="ready" || state.optString("updateIdentity").isNotBlank())
+            throw IOException("Seul un résultat prêt sans mise à jour peut être retiré.")
+        if(resultFile.exists() && !resultFile.delete()) throw IOException("Impossible de retirer le résultat.")
+        if(!statusFile.delete()) throw IOException("Impossible de retirer le suivi.")
+    }
     /** Explicit user discard of a staged update; the current book and cache remain untouched. */
     fun discardReadyUpdate(identity:String,operationId:String) = synchronized(lock) {
         val state=read() ?: throw IOException("Opération introuvable.")

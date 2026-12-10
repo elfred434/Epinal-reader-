@@ -46,4 +46,27 @@ class EditionStoreTest {
             base.writeBytes(bytes);assertEquals(hash,store.current(id,base,hash).hash)
         } finally {dir.deleteRecursively()}
     }
+
+    @Test fun `remove drops journal and orphaned overlays but keeps shared editions`() {
+        val dir=Files.createTempDirectory("epinal-edition-remove").toFile()
+        try {
+            val base=dir.resolve("base.epub");val incoming=dir.resolve("incoming.epub")
+            base.writeBytes(book("Avant",false));incoming.writeBytes(book("Après",true))
+            val hash=ReadingPositionCode.hashFile(base);val store=EditionStore(dir.resolve("overlay"))
+            val review=EditionUpdates.compare(base,incoming);val choices=review.conflicts.associate {it.path to true}
+            val id1="native:$hash";val id2="legacy:other-book"
+            val applied1=store.apply(id1,base,hash,incoming,review,choices,EditionResume(null,0.0))
+            val applied2=store.apply(id2,base,hash,incoming,review,choices,EditionResume(null,0.0))
+            assertEquals(applied1.hash,applied2.hash)
+            val overlay=dir.resolve("overlay/books/${applied1.hash}.epub");assertTrue(overlay.isFile)
+            assertEquals(0,store.remove(id1))
+            assertTrue("Shared overlay must survive while another record references it",overlay.isFile)
+            assertEquals(applied2.hash,store.current(id2,base,hash).hash)
+            assertEquals(1,store.remove(id2))
+            assertFalse(overlay.isFile)
+            assertEquals(0,store.remove(id2))
+            assertContentEquals(book("Avant",false),base.readBytes())
+            assertEquals(hash,store.current(id1,base,hash).hash)
+        } finally {dir.deleteRecursively()}
+    }
 }

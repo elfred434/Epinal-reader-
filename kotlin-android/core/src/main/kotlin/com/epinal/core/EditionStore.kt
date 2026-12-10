@@ -104,6 +104,34 @@ class EditionStore(private val root:File) {
         write(identity,Record(baseHash,previous,null,null,resume,record.appliedOperation))
         view(read(identity,baseHash),base,baseHash)
     }
+    /** Removes this book's journal first, then only overlay editions no other record references.
+     * Returns the number of overlay files deleted. Never touches base files outside the store. */
+    fun remove(identity:String):Int = synchronized(lock) {
+        val file=recordFile(identity)
+        if(!file.exists()) return@synchronized 0
+        if(!file.isFile || file.length()>100_000) throw IOException("Journal des éditions invalide.")
+        val json=try {JSONObject(file.readText(Charsets.UTF_8))} catch(e:Exception) {throw IOException("Journal des éditions illisible ; aucun fichier supprimé.",e)}
+        if(json.optString("identity")!=identity) throw IOException("Journal des éditions incohérent ; aucun fichier supprimé.")
+        val referenced=listOf("active","previous").map{json.optString(it)}.filter{hashPattern.matches(it)}.toSet()
+        if(!file.delete()) throw IOException("Journal des éditions impossible à retirer.")
+        // Keep overlay editions still referenced elsewhere; skip cleanup if any record is unreadable.
+        val stillReferenced=mutableSetOf<String>();var complete=true
+        File(root,"records").listFiles()?.forEach { other ->
+            if(!other.isFile || other.length()>100_000) {complete=false;return@forEach}
+            try {
+                val o=JSONObject(other.readText(Charsets.UTF_8))
+                listOf("active","previous").forEach {key -> val h=o.optString(key);if(hashPattern.matches(h)) stillReferenced.add(h)}
+            } catch(_:Exception) {complete=false}
+        }
+        if(!complete) return@synchronized 0
+        var removed=0
+        for(hash in referenced) {
+            if(hash in stillReferenced) continue
+            val overlay=immutable(hash)
+            if(overlay.isFile && overlay.delete()) removed++
+        }
+        return@synchronized removed
+    }
     /** Called only after the reader has durably saved the pending position. */
     fun acknowledgeResume(identity:String,base:File,baseHash:String,activeHash:String):EditionView = synchronized(lock) {
         val record=read(identity,baseHash) ?: throw IOException("Journal de restauration absent.")

@@ -68,7 +68,16 @@ class OperationsActivity :ThemedActivity() {
                             try {store.discardReadyUpdate(identity,job.getString("operationId"));render()} catch(e:Exception) {message("Retrait impossible : ${e.message}")}
                         }.show()
                 })
-            } else body.addView(button("Ajouter à la bibliothèque") { finalise() }.apply { isEnabled=!busy })
+            } else {
+                body.addView(button("Ajouter à la bibliothèque") { finalise() }.apply { isEnabled=!busy })
+                if(state=="ready") body.addView(button("Retirer l’opération") {
+                    AlertDialog.Builder(this).setTitle("Retirer cette opération ?")
+                        .setMessage("Le résultat téléchargé sera retiré. Le cache des chapitres reste conservé pour un nouveau téléchargement.")
+                        .setNegativeButton("Annuler",null).setPositiveButton("Retirer") {_,_->
+                            try {store.discardReadyNewBook();render()} catch(e:Exception) {message("Retrait impossible : ${e.message}")}
+                        }.show()
+                })
+            }
         } else if (state in setOf("queued","running","failed","cancelled")) {
             if (NovelDownloadService.active.get()) {
                 body.addView(TextView(this).apply { text="Le service est actif. Android peut interrompre une opération ; la reprise reste manuelle." })

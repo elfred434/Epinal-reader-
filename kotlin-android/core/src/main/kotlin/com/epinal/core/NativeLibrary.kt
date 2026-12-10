@@ -31,6 +31,27 @@ class NativeLibrary(private val root: File) {
         require(Regex("^[a-f0-9]{64}$").matches(book.id))
         return File(booksDir, "${book.id}.epub")
     }
+    /** User-confirmed removal of a Kotlin-owned book. Idempotent: returns false when already gone.
+     * The index is committed before the file so every interruption stays retryable. */
+    fun remove(id: String): Boolean = synchronized(lock) {
+        if (!Regex("^[a-f0-9]{64}$").matches(id)) throw IOException("Identifiant de livre invalide.")
+        val current = books()
+        val listed = current.any { it.id == id }
+        val file = File(booksDir, "$id.epub")
+        if (!listed && !file.exists()) return@synchronized false
+        if (listed) {
+            val kept = current.filter { it.id != id }
+            val json = JSONArray()
+            kept.forEach { b -> json.put(JSONObject().put("id", b.id).put("title", b.title).put("author", b.author)) }
+            val temp = File(root, ".library-${UUID.randomUUID()}.tmp")
+            try {
+                FileOutputStream(temp).use { out -> out.write(json.toString().toByteArray(Charsets.UTF_8)); out.flush(); out.fd.sync() }
+                if (!temp.renameTo(index)) throw IOException("Enregistrement de la bibliothèque impossible.")
+            } finally { temp.delete() }
+        }
+        if (file.exists() && !file.delete()) throw IOException("Fichier du livre impossible à retirer ; réessayez.")
+        return@synchronized true
+    }
     fun import(source: InputStream, expectedId: String? = null): NativeBook = synchronized(lock) {
         if (expectedId != null && !Regex("^[a-f0-9]{64}$").matches(expectedId)) throw IOException("Empreinte attendue invalide.")
         if (!booksDir.exists() && !booksDir.mkdirs()) throw IOException("Dossier de bibliothèque inaccessible.")

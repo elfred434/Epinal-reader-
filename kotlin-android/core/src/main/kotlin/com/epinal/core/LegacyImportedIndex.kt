@@ -21,7 +21,8 @@ object LegacyImportedIndex {
         val prefs=TypedPreferences.decode(File(snapshot,"preferences.json").readText(Charsets.UTF_8))
         val index=prefs["flutter.library.v2"] ?: "[]"
         if (index !is String) throw IOException("Index Flutter invalide.")
-        val books=LegacyLibrary.parse(index)
+        val removed=LegacyRemovedIds.read(targetRoot)
+        val books=LegacyLibrary.parse(index).filter { it.id !in removed }
         return books.map { book ->
             val record=File(targetRoot,"records/${book.id}.json")
             if (!record.exists()) return@map ImportedLegacyEntry(book,"not_imported",null,prefs["flutter.marks.${book.id}"] as? String,prefs["flutter.highlights.${book.id}"] as? String)

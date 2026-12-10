@@ -47,6 +47,13 @@ class CategoryStore(private val file:File) {
         return validState(CategoryState(names,books,true))
     }
     fun state(seed:CategorySeed?=null):CategoryState = synchronized(lock) {merged(seed)}
+    /** Drops one book's assignment while keeping category names; a no-op when absent. */
+    fun unassign(identity:String):CategoryState = synchronized(lock) {
+        key(identity)
+        val s=read()
+        if(identity !in s.books) return@synchronized s
+        s.copy(books=s.books - identity).also {save(it)}
+    }
     private fun save(s:CategoryState) {
         validState(s)
         val parent=file.parentFile ?: throw IOException("Dossier de catégories introuvable.")

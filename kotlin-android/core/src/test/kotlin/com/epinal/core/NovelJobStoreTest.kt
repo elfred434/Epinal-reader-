@@ -116,4 +116,28 @@ class NovelJobStoreTest {
         } finally {root.deleteRecursively()}
     }
 
+
+    @Test fun `ready new-book operation can be discarded but updates cannot`() {
+        val root = Files.createTempDirectory("epinal-kotlin-discard-ready").toFile()
+        try {
+            val store = NovelJobStore(root)
+            val novel = Novel("roman","Titre","Auteur","",1)
+            store.create(novel)
+            store.patch(mapOf("state" to "running"))
+            store.saveResult(byteArrayOf(1,2))
+            store.discardReadyNewBook()
+            assertNull(store.read());assertFalse(store.resultFile.exists())
+            assertFails { store.discardReadyNewBook() }
+            store.create(novel)
+            assertFails { store.discardReadyNewBook() }
+            assertEquals("queued",store.read()!!.getString("state"))
+            assertTrue(store.statusFile.delete())
+            val identity="native:"+"a".repeat(64)
+            store.create(novel,refresh=true,updateIdentity=identity)
+            store.patch(mapOf("state" to "running"))
+            store.saveResult(byteArrayOf(3,4))
+            assertFails { store.discardReadyNewBook() }
+            assertEquals("ready",store.read()!!.getString("state"))
+        } finally { root.deleteRecursively() }
+    }
 }

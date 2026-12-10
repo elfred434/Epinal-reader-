@@ -38,4 +38,17 @@ class CategoryStoreTest {
             assertArrayEquals(before,file.readBytes())
         } finally {dir.deleteRecursively()}
     }
+
+    @Test fun unassignDropsBookButKeepsCategoryNames() {
+        val dir=Files.createTempDirectory("categories-remove").toFile()
+        try {
+            val file=dir.resolve("categories.json");val s=CategoryStore(file)
+            s.create("Romans");val bid="native:"+"a".repeat(64)
+            s.classify(bid,setOf("Romans"))
+            val state=s.unassign(bid)
+            assertTrue(state.books.isEmpty());assertEquals(listOf("Romans"),state.names)
+            assertEquals(state.names,CategoryStore(file).unassign(bid).names)
+            try {s.unassign("bad identity");fail()} catch(_:java.io.IOException) {}
+        } finally {dir.deleteRecursively()}
+    }
 }

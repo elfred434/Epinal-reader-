@@ -137,4 +137,22 @@ class NativeLibraryTest {
             assertFailsWith<EpubException> { EpubArchive(file).metadata() }
         } finally {root.deleteRecursively()}
     }
+
+    @Test fun `remove deletes index entry and file and stays idempotent`() {
+        val root=Files.createTempDirectory("epinal-native-remove").toFile()
+        try {
+            val lib=NativeLibrary(root);val bytes=sample()
+            val a=lib.import(bytes.inputStream())
+            val b=lib.import(EpubBuilder.build(Novel("second","Second","","",1),CollectedNovel(listOf(Chapter("1","Un")),mapOf("1" to listOf("Autre")))).inputStream())
+            assertTrue(lib.remove(a.id))
+            assertEquals(listOf(b),lib.books());assertFalse(lib.file(a).exists())
+            assertFalse(lib.remove(a.id))
+            assertFalse(lib.remove("0".repeat(64)))
+            assertFailsWith<java.io.IOException> {lib.remove("not-a-hash")}
+            assertEquals(listOf(b),lib.books())
+            // A removed book can be imported again with the same identity.
+            assertEquals(a.id,lib.import(bytes.inputStream()).id)
+            assertEquals(2,lib.books().size)
+        } finally {root.deleteRecursively()}
+    }
 }

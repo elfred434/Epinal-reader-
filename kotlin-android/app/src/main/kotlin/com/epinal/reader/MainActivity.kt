@@ -181,6 +181,7 @@ class MainActivity :ThemedActivity() {
                     card.addView(button("Télécharger les chapitres") {confirmPendingDownload(item.book.id)})
                 }
             }
+            card.addView(button("Retirer le livre") {confirmRemoveLegacy(item.book.id)})
             list.addView(card,LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(10)})
         }
         filtered.take((400-legacyFiltered.size).coerceAtLeast(0)).forEach { book ->
@@ -190,6 +191,7 @@ class MainActivity :ThemedActivity() {
             card.addView(button("Exporter EPUB") {requestExport(book.id,book.title,false)})
             card.addView(button("Exporter en texte") {requestExport(book.id,book.title,false,true)})
             card.addView(button("Mettre à jour le livre") {startActivity(Intent(this,EditionUpdateActivity::class.java).putExtra("bookId",book.id))})
+            card.addView(button("Retirer le livre") {confirmRemoveNative(book.id)})
             list.addView(card,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
         }
     }
@@ -236,6 +238,36 @@ class MainActivity :ThemedActivity() {
                             startActivity(Intent(this,OperationsActivity::class.java))
                         }}
                     } catch(e:Exception) {runOnUiThread {if(!isFinishing&&!isDestroyed) message("Téléchargement impossible : ${e.message}")}}
+                }
+            }.show()
+    }
+    private fun confirmRemoveNative(id: String) {
+        AlertDialog.Builder(this).setTitle("Retirer ce livre ?")
+            .setMessage("Le livre et ses annotations seront retirés de l’application. Le fichier d’origine ne sera pas supprimé.")
+            .setNegativeButton("Annuler",null).setPositiveButton("Retirer") {_,_->
+                if(busy) return@setPositiveButton
+                busy=true
+                io.execute {
+                    val error=try {BookRemoval.removeNative(applicationContext,id);null} catch(e:Exception) {e.message ?: "erreur"}
+                    runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed) {
+                        renderBooks()
+                        message(if(error==null) "Livre retiré." else if(error.startsWith("Livre retiré")) error else "Retrait impossible : $error")
+                    }}
+                }
+            }.show()
+    }
+    private fun confirmRemoveLegacy(id: String) {
+        AlertDialog.Builder(this).setTitle("Retirer ce livre ?")
+            .setMessage("La copie Kotlin sera retirée de la bibliothèque. L’original conservé dans la sauvegarde Flutter ne sera pas modifié.")
+            .setNegativeButton("Annuler",null).setPositiveButton("Retirer") {_,_->
+                if(busy) return@setPositiveButton
+                busy=true
+                io.execute {
+                    val error=try {BookRemoval.removeLegacy(applicationContext,id);null} catch(e:Exception) {e.message ?: "erreur"}
+                    runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed) {
+                        refreshLegacyCopies()
+                        message(if(error==null) "Livre retiré." else if(error.startsWith("Livre retiré")) error else "Retrait impossible : $error")
+                    }}
                 }
             }.show()
     }

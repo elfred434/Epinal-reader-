@@ -34,6 +34,14 @@ class EpubBuilderTest {
             assertEquals(expected, files[name], "Incompatibilité Flutter : $name")
         }
     }
+    @Test fun `builder output declares no cover`() {
+        val bytes=EpubBuilder.build(Novel("roman","Titre","Auteur","",1),CollectedNovel(listOf(Chapter("1","Un")),mapOf("1" to listOf("Texte"))))
+        val file=java.io.File.createTempFile("epinal-coverless",".epub")
+        try {
+            file.writeBytes(bytes)
+            assertNull(EpubArchive(file).coverImage())
+        } finally {file.delete()}
+    }
     @Test fun `rejects incomplete output`() {
         val novel=Novel("roman","Titre","Auteur","",1)
         assertFailsWith<InvalidNovelException> { EpubBuilder.build(novel,CollectedNovel(listOf(Chapter("1","Un")),emptyMap())) }

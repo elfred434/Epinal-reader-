@@ -6,6 +6,8 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import androidx.exifinterface.media.ExifInterface
 import android.util.LruCache
 import android.widget.ImageView
 import android.os.Bundle
@@ -27,6 +29,8 @@ import com.epinal.core.LegacyImportedIndex
 import com.epinal.core.ImportedLegacyEntry
 import com.epinal.core.NativeBook
 import com.epinal.core.NativeLibrary
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.Executors
@@ -44,11 +48,12 @@ class MainActivity :ThemedActivity() {
     private var exportId:String? = null
     private var exportLegacy=false
     private var exportText=false
+    private var coverPickId:String?=null
     private var automaticStatus:String?=null
     private val covers=object:LruCache<String,Bitmap>(4*1024*1024) {
         override fun sizeOf(key:String,value:Bitmap)=value.byteCount
     }
-    companion object { private const val PICK_BOOK = 7101;private const val EXPORT_BOOK=7102 }
+    companion object { private const val PICK_BOOK = 7101;private const val EXPORT_BOOK=7102;private const val PICK_COVER=7103 }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -186,11 +191,18 @@ class MainActivity :ThemedActivity() {
         }
         filtered.take((400-legacyFiltered.size).coerceAtLeast(0)).forEach { book ->
             val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(12),dp(14),dp(12)); setBackgroundColor(Appearance.card(this@MainActivity)); isClickable=true; isFocusable=true; contentDescription="Ouvrir ${book.title}"; setOnClickListener { openBook(book) } }
+            if(book.hasCover) {
+                val image=ImageView(this).apply {contentDescription="Couverture de ${book.title}";scaleType=ImageView.ScaleType.CENTER_CROP}
+                card.addView(image,LinearLayout.LayoutParams(dp(64),dp(88)))
+                loadNativeCover(book.id,image)
+            }
             card.addView(text(book.title,17f)); card.addView(text(book.author.ifBlank { "Auteur inconnu" },13f,Appearance.secondary(this)))
             card.addView(button("Ouvrir le lecteur CFI") { startActivity(Intent(this,CfiReaderActivity::class.java).putExtra("bookId",book.id)) })
             card.addView(button("Exporter EPUB") {requestExport(book.id,book.title,false)})
             card.addView(button("Exporter en texte") {requestExport(book.id,book.title,false,true)})
             card.addView(button("Mettre à jour le livre") {startActivity(Intent(this,EditionUpdateActivity::class.java).putExtra("bookId",book.id))})
+            card.addView(button("Choisir une image de couverture") {chooseCover(book.id)})
+            card.addView(button("Restaurer la couverture EPUB") {restoreCover(book.id)})
             card.addView(button("Retirer le livre") {confirmRemoveNative(book.id)})
             list.addView(card,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
         }
@@ -215,6 +227,77 @@ class MainActivity :ThemedActivity() {
     }
     private fun openBook(book: NativeBook) {
         startActivity(Intent(this,CfiReaderActivity::class.java).putExtra("bookId",book.id))
+    }
+    private fun loadNativeCover(id:String,image:ImageView) {
+        val key="native:$id"
+        covers.get(key)?.let {image.setImageBitmap(it);return}
+        io.execute {
+            try {
+                val file=library.coverFile(id)
+                if(!file.isFile || file.length() !in 1..(12L*1024*1024)) return@execute
+                val bounds=BitmapFactory.Options().apply {inJustDecodeBounds=true}
+                BitmapFactory.decodeFile(file.absolutePath,bounds)
+                if(bounds.outWidth !in 1..16000 || bounds.outHeight !in 1..16000) return@execute
+                val size=dp(100).coerceAtLeast(1);var sample=1
+                while(bounds.outWidth/sample>size*2 || bounds.outHeight/sample>size*2) sample*=2
+                val decoded=BitmapFactory.decodeFile(file.absolutePath,BitmapFactory.Options().apply {inSampleSize=sample}) ?: return@execute
+                covers.put(key,decoded)
+                runOnUiThread {if(!isFinishing && !isDestroyed && image.isAttachedToWindow) image.setImageBitmap(decoded)}
+            } catch (_:Exception) { /* a damaged cover must never prevent reading */ }
+        }
+    }
+    private fun chooseCover(id:String) {
+        if(busy) return
+        coverPickId=id
+        val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+        try { @Suppress("DEPRECATION") startActivityForResult(intent,PICK_COVER) }
+        catch(_:Exception) {coverPickId=null;message("Sélecteur de fichiers indisponible.")}
+    }
+    private fun restoreCover(id:String) {
+        if(busy) return
+        busy=true
+        io.execute {
+            val error=try {
+                val restored=library.restoreCover(id)
+                runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed){covers.remove("native:$id");renderBooks();message(if(restored) "Couverture originale restaurée." else "Aucune couverture dans ce livre.")}}
+                null
+            } catch(e:Exception) {e.message ?: "erreur"}
+            if(error!=null) runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed) message("Impossible de restaurer la couverture : $error")}
+        }
+    }
+    /** Flutter's prepareCover: bounds checks, orientation baked, long side 1200, JPEG 80. */
+    private fun processCover(bytes:ByteArray):ByteArray {
+        if(bytes.isEmpty() || bytes.size>12*1024*1024) throw IllegalStateException("L’image doit faire moins de 12 Mo.")
+        val bounds=BitmapFactory.Options().apply {inJustDecodeBounds=true}
+        BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+        val w=bounds.outWidth;val h=bounds.outHeight
+        if(w<=0 || h<=0 || w.toLong()*h>20_000_000L || w>10000 || h>10000) throw IllegalStateException("Image invalide ou trop grande.")
+        var sample=1
+        while(w/sample>2400 || h/sample>2400) sample*=2
+        var bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.size,BitmapFactory.Options().apply {inSampleSize=sample}) ?: throw IllegalStateException("Image illisible.")
+        val orientation=try {ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION,ExifInterface.ORIENTATION_NORMAL)} catch(_:Exception) {ExifInterface.ORIENTATION_NORMAL}
+        val degrees=when(orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90->90f
+            ExifInterface.ORIENTATION_ROTATE_180->180f
+            ExifInterface.ORIENTATION_ROTATE_270->270f
+            else->0f
+        }
+        if(degrees!=0f) {
+            val matrix=Matrix().apply {postRotate(degrees)}
+            val rotated=Bitmap.createBitmap(bitmap,0,0,bitmap.width,bitmap.height,matrix,true)
+            if(rotated!==bitmap){bitmap.recycle();bitmap=rotated}
+        }
+        val maxSide=maxOf(bitmap.width,bitmap.height)
+        if(maxSide>1200) {
+            val scale=1200f/maxSide
+            val scaled=Bitmap.createScaledBitmap(bitmap,maxOf(1,(bitmap.width*scale).toInt()),maxOf(1,(bitmap.height*scale).toInt()),true)
+            if(scaled!==bitmap){bitmap.recycle();bitmap=scaled}
+        }
+        val out=ByteArrayOutputStream()
+        val compressed=bitmap.compress(Bitmap.CompressFormat.JPEG,80,out)
+        bitmap.recycle()
+        if(!compressed) throw IllegalStateException("Image illisible.")
+        return out.toByteArray().ifEmpty { throw IllegalStateException("Image illisible.") }
     }
     /** Pending Flutter books open their online chapter list, like the Flutter detail page. */
     private fun openPendingChapters(book: LegacyBook) {
@@ -319,6 +402,34 @@ class MainActivity :ThemedActivity() {
                     }
                     runOnUiThread {busy=false;message("Livre exporté.")}
                 } catch(e:Exception) {runOnUiThread {busy=false;message("Export impossible : ${e.message}. Le fichier choisi peut être incomplet.")}}
+            }
+            return
+        }
+        if (requestCode == PICK_COVER) {
+            val id=coverPickId;coverPickId=null
+            val coverUri=data?.data
+            if(resultCode!=RESULT_OK || coverUri==null || id==null || busy) return
+            busy=true
+            message("Préparation de la couverture…")
+            io.execute {
+                val error=try {
+                    val bytes=contentResolver.openInputStream(coverUri)?.use {input ->
+                        val out=ByteArrayOutputStream()
+                        val buffer=ByteArray(8192)
+                        var total=0L
+                        while(true) {
+                            val n=input.read(buffer);if(n<0)break
+                            total+=n
+                            if(total>12L*1024*1024) throw IllegalStateException("L’image doit faire moins de 12 Mo.")
+                            out.write(buffer,0,n)
+                        }
+                        out.toByteArray()
+                    } ?: throw IllegalStateException("Fichier inaccessible.")
+                    library.setCover(id,processCover(bytes))
+                    runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed){covers.remove("native:$id");renderBooks();message("Couverture mise à jour.")}}
+                    null
+                } catch(e:Exception) {e.message ?: "erreur"}
+                if(error!=null) runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed) message("Image refusée : $error")}
             }
             return
         }

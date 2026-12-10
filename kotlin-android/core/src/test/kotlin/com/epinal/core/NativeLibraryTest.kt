@@ -155,4 +155,54 @@ class NativeLibraryTest {
             assertEquals(2,lib.books().size)
         } finally {root.deleteRecursively()}
     }
+    @Test fun `cover sidecar import choose restore and removal`() {
+        val root=Files.createTempDirectory("epinal-native-cover").toFile()
+        try {
+            val lib=NativeLibrary(root)
+            val withCover=javaClass.classLoader!!.getResourceAsStream("fixtures/with_cover.epub")!!.readBytes()
+            val book=lib.import(withCover.inputStream())
+            assertTrue(book.hasCover)
+            val sidecar=lib.coverFile(book)
+            assertTrue(sidecar.isFile)
+            val original=EpubArchive(lib.file(book)).coverImage() ?: error("couverture attendue dans le fixture")
+            assertContentEquals(original,sidecar.readBytes())
+            assertTrue(lib.books().single().hasCover)
+            // Choosing a custom image replaces the stored bytes.
+            val custom="custom-cover".toByteArray()
+            lib.setCover(book.id,custom)
+            assertContentEquals(custom,sidecar.readBytes())
+            assertTrue(lib.books().single().hasCover)
+            assertFailsWith<java.io.IOException> {lib.setCover(book.id,ByteArray(12*1024*1024+1))}
+            assertFailsWith<java.io.IOException> {lib.setCover("nope",custom)}
+            assertFailsWith<java.io.IOException> {lib.setCover("0".repeat(64),custom)}
+            // Restore brings back the EPUB's own cover.
+            assertTrue(lib.restoreCover(book.id))
+            assertContentEquals(original,sidecar.readBytes())
+            // Removal takes the cover with it.
+            assertTrue(lib.remove(book.id))
+            assertFalse(sidecar.exists())
+            assertFalse(lib.remove(book.id))
+        } finally {root.deleteRecursively()}
+    }
+    @Test fun `books without a cover start without one and restore keeps it absent`() {
+        val root=Files.createTempDirectory("epinal-native-coverless").toFile()
+        try {
+            val lib=NativeLibrary(root)
+            val book=lib.import(sample().inputStream())
+            assertFalse(book.hasCover)
+            val sidecar=lib.coverFile(book.id)
+            assertFalse(sidecar.exists())
+            assertNull(EpubArchive(lib.file(book)).coverImage())
+            assertFalse(lib.restoreCover(book.id))
+            assertFalse(sidecar.exists())
+            assertFalse(lib.books().single().hasCover)
+            // Choosing a cover then restoring removes it again (the EPUB has none).
+            lib.setCover(book.id,"custom".toByteArray())
+            assertTrue(lib.books().single().hasCover)
+            assertTrue(sidecar.isFile)
+            assertFalse(lib.restoreCover(book.id))
+            assertFalse(sidecar.exists())
+            assertFalse(lib.books().single().hasCover)
+        } finally {root.deleteRecursively()}
+    }
 }

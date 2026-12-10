@@ -144,6 +144,38 @@ class EpubArchive(private val file: File) {
             }
         } catch(e:IOException) {throw e} catch(e:Exception) {throw EpubException("Identification du roman impossible.",e)}
     }
+    /** Cover image declared by the package (meta cover or cover-image property); null when absent. */
+    fun coverImage(): ByteArray? {
+        try {
+            ZipFile(file).use { zip ->
+                inspect(zip)
+                if (read(zip, "mimetype").toString(Charsets.UTF_8).trim() != "application/epub+zip") throw EpubException("EPUB invalide.")
+                val container = xml(read(zip, "META-INF/container.xml")).documentElement
+                val roots = nodes(container, "rootfile")
+                if (roots.size != 1) throw EpubException("Structure EPUB non prise en charge.")
+                val packagePath = safePath(roots[0].getAttribute("full-path"))
+                val document = xml(read(zip, packagePath)).documentElement
+                val manifest = nodes(document, "manifest").singleOrNull() ?: throw EpubException("Manifest EPUB invalide.")
+                val items = mutableMapOf<String, String>()
+                var propertyCover: String? = null
+                for (item in nodes(manifest, "item")) {
+                    val id = item.getAttribute("id")
+                    if (id.isBlank() || items.containsKey(id)) throw EpubException("Ressources EPUB ambiguës.")
+                    val path = href(packagePath, item.getAttribute("href"))
+                    items[id] = path
+                    if (propertyCover == null && item.getAttribute("properties").split(Regex("\\s+")).contains("cover-image")) propertyCover = path
+                }
+                val meta = nodes(document, "metadata").singleOrNull() ?: throw EpubException("Métadonnées EPUB manquantes.")
+                val declared = nodes(meta, "meta").firstOrNull { it.getAttribute("name").equals("cover", ignoreCase = true) }?.getAttribute("content")
+                val path = declared?.takeIf { it.isNotBlank() }?.let { items[it] } ?: propertyCover ?: return null
+                if (zip.getEntry(path) == null) return null
+                val bytes = read(zip, path)
+                if (bytes.isEmpty() || bytes.size > 10 * 1024 * 1024) return null
+                return bytes
+            }
+        } catch (e: EpubException) { throw e }
+        catch (e: Exception) { throw EpubException("Couverture EPUB illisible.", e) }
+    }
     fun metadata(): EpubMetadata {
         try {
             ZipFile(file).use { zip ->

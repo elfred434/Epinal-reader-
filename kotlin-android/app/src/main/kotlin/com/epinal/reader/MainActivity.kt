@@ -1,6 +1,7 @@
 package com.epinal.reader
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Bitmap
@@ -20,6 +21,7 @@ import com.epinal.core.BookExportName
 import com.epinal.core.EditionStore
 import com.epinal.core.NovelText
 import com.epinal.core.ReadingPositionCode
+import com.epinal.core.LegacyBook
 import com.epinal.core.LegacyLibrary
 import com.epinal.core.LegacyImportedIndex
 import com.epinal.core.ImportedLegacyEntry
@@ -171,7 +173,14 @@ class MainActivity :ThemedActivity() {
                 card.addView(button("Exporter la copie EPUB") {requestExport(item.book.id,item.book.title,true)})
                 if(item.book.onlineSlug!=null) card.addView(button("Exporter en texte") {requestExport(item.book.id,item.book.title,true,true)})
                 card.addView(button("Mettre à jour le livre") {startActivity(Intent(this,EditionUpdateActivity::class.java).putExtra("legacyId",item.book.id))})
-            } else card.addView(text(if(item.status=="pending") "CHAPITRES NON TÉLÉCHARGÉS · conservé depuis Flutter" else "Copie indisponible : ${item.status} · original conservé",13f))
+            } else {
+                card.addView(text(if(item.status=="pending") "CHAPITRES NON TÉLÉCHARGÉS · conservé depuis Flutter" else "Copie indisponible : ${item.status} · original conservé",13f))
+                if(item.status=="pending" && item.book.onlineSlug!=null) {
+                    card.isClickable=true;card.isFocusable=true;card.contentDescription="Ouvrir ${item.book.title}"
+                    card.setOnClickListener {openPendingChapters(item.book)}
+                    card.addView(button("Télécharger les chapitres") {confirmPendingDownload(item.book.id)})
+                }
+            }
             list.addView(card,LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(10)})
         }
         filtered.take((400-legacyFiltered.size).coerceAtLeast(0)).forEach { book ->
@@ -204,6 +213,31 @@ class MainActivity :ThemedActivity() {
     }
     private fun openBook(book: NativeBook) {
         startActivity(Intent(this,CfiReaderActivity::class.java).putExtra("bookId",book.id))
+    }
+    /** Pending Flutter books open their online chapter list, like the Flutter detail page. */
+    private fun openPendingChapters(book: LegacyBook) {
+        val slug=book.onlineSlug ?: return
+        val json=org.json.JSONObject(book.originalJson)
+        startActivity(Intent(this,OnlineChaptersActivity::class.java)
+            .putExtra("slug",slug).putExtra("title",book.title.take(300)).putExtra("author",book.author.take(300))
+            .putExtra("description",json.optString("onlineDescription").take(10000))
+            .putExtra("count",json.optInt("onlineChapterCount",0).coerceAtLeast(0))
+            .putExtra("cover",json.optString("onlineCoverUrl").take(2000)))
+    }
+    private fun confirmPendingDownload(id: String) {
+        AlertDialog.Builder(this).setTitle("Télécharger les chapitres ?")
+            .setMessage("Le roman sera téléchargé en arrière-plan. Vous pourrez suivre, reprendre ou finaliser l’opération depuis Opérations. Les données Flutter restent inchangées.")
+            .setNegativeButton("Annuler",null).setPositiveButton("Télécharger") {_,_->
+                io.execute {
+                    try {
+                        val launch=PendingChapterDownload.prepareAndLaunch(this,id)
+                        runOnUiThread {if(!isFinishing&&!isDestroyed) {
+                            message(if(launch.state=="ready") "Téléchargement déjà prêt ; finalisation dans Opérations." else if(launch.created) "Téléchargement démarré." else "Téléchargement repris.")
+                            startActivity(Intent(this,OperationsActivity::class.java))
+                        }}
+                    } catch(e:Exception) {runOnUiThread {if(!isFinishing&&!isDestroyed) message("Téléchargement impossible : ${e.message}")}}
+                }
+            }.show()
     }
     private fun pickBook() {
         if (busy) return

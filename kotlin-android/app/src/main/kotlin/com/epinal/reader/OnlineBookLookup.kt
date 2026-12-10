@@ -34,11 +34,12 @@ object OnlineBookLookup {
         val native=NativeLibrary(File(files,"native-library"))
         for(book in native.books()) {
             val file=native.file(book)
+            // Parse first: a full hash of every library book on each lookup is needlessly expensive.
+            // The matched book is still hash-verified before it can be linked.
+            if(EpubArchive(file).novelSlug()!=slug) continue
             if(ReadingPositionCode.hashFile(file)!=book.id) throw IOException("Livre local altéré ; aucune modification effectuée.")
-            if(EpubArchive(file).novelSlug()==slug) {
-                val edition=EditionStore(File(files,"edition-overlays")).current("native:${book.id}",file,book.id)
-                found.add(Match("native:${book.id}",true,edition.file,edition.hash))
-            }
+            val edition=EditionStore(File(files,"edition-overlays")).current("native:${book.id}",file,book.id)
+            found.add(Match("native:${book.id}",true,edition.file,edition.hash))
         }
         if(found.size>1) throw IOException("Plusieurs livres correspondent à ce roman ; choisissez le livre depuis la bibliothèque.")
         return found.singleOrNull()

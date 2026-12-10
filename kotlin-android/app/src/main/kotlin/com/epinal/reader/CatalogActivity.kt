@@ -192,7 +192,10 @@ class CatalogActivity :ThemedActivity() {
                 runOnUiThread {
                     if(isFinishing || isDestroyed) return@runOnUiThread
                     if(existing==null) confirmNewDownload(book)
-                    else if(!existing.ready) message("Ce roman est déjà dans la bibliothèque et attend ses chapitres. Préparez sa récupération depuis la migration Flutter.")
+                    else if(!existing.ready && existing.identity.startsWith("legacy:")) AlertDialog.Builder(this).setTitle("Chapitres non téléchargés")
+                        .setMessage("Ce roman est dans la bibliothèque sans ses chapitres. Voulez-vous les télécharger maintenant ?")
+                        .setNegativeButton("Annuler",null).setPositiveButton("Télécharger") {_,_-> confirmPendingDownload(existing.identity.removePrefix("legacy:"))}.show()
+                    else if(!existing.ready) message("Ce roman est déjà dans la bibliothèque et attend ses chapitres.")
                     else AlertDialog.Builder(this).setTitle("Roman déjà dans la bibliothèque")
                         .setMessage("Voulez-vous télécharger et examiner une nouvelle édition du livre existant ?")
                         .setNegativeButton("Annuler",null).setPositiveButton("Mettre à jour") {_,_->
@@ -203,6 +206,17 @@ class CatalogActivity :ThemedActivity() {
                         }.show()
                 }
             } catch(e:Exception) {runOnUiThread {message("Vérification de la bibliothèque impossible : ${e.message}")}}
+        }
+    }
+    private fun confirmPendingDownload(legacyId:String) {
+        io.execute {
+            try {
+                val launch=PendingChapterDownload.prepareAndLaunch(this,legacyId)
+                runOnUiThread {if(!isFinishing&&!isDestroyed) {
+                    message(if(launch.state=="ready") "Téléchargement déjà prêt ; finalisation dans Opérations." else if(launch.created) "Téléchargement démarré." else "Téléchargement repris.")
+                    startActivity(Intent(this,OperationsActivity::class.java))
+                }}
+            } catch(e:Exception) {runOnUiThread {if(!isFinishing&&!isDestroyed) message("Téléchargement impossible : ${e.message}")}}
         }
     }
     private fun confirmNewDownload(book: Novel) {

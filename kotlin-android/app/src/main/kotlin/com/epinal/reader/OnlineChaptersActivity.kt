@@ -2,12 +2,14 @@ package com.epinal.reader
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.os.Bundle
 import android.text.Html
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import com.epinal.core.Chapter
 import com.epinal.core.Novel
 import com.epinal.core.NovelApi
@@ -29,6 +31,8 @@ class OnlineChaptersActivity:ThemedActivity() {
     private var page=0
     @Volatile private var serial=0
     private var requestedChapter:String?=null
+    @Volatile private var pendingLegacyId:String?=null
+    private var pendingDetected=false
     private fun dp(n:Int)=(resources.displayMetrics.density*n).toInt()
     private fun button(label:String,action:()->Unit)=Button(this).apply {text=label;isAllCaps=false;setOnClickListener {action()}}
     override fun onCreate(savedInstanceState:Bundle?) {
@@ -56,6 +60,12 @@ class OnlineChaptersActivity:ThemedActivity() {
         val current=++serial;header {finish()};val status=TextView(this).apply {text="Chargement des chapitres…"};root.addView(status)
         io.execute {
             try {
+                // Detect a pending Flutter copy once per page open; failures simply hide the download action.
+                if(!pendingDetected) {
+                    pendingDetected=true
+                    val match=runCatching { OnlineBookLookup.find(this@OnlineChaptersActivity,book.slug) }.getOrNull()
+                    pendingLegacyId=match?.takeIf {!it.ready && it.identity.startsWith("legacy:")}?.identity?.removePrefix("legacy:")
+                }
                 val found=try {api.chapters(book.slug)} catch(network:Exception) {
                     val local=localEdition() ?: throw network
                     val list=NovelText.chapters(local.first)
@@ -76,6 +86,8 @@ class OnlineChaptersActivity:ThemedActivity() {
         header {finish()}
         val pages=(chapters.size+49)/50;page=page.coerceIn(0,(pages-1).coerceAtLeast(0))
         root.addView(TextView(this).apply {text="${chapters.size} chapitre(s) · page ${page+1} / $pages"})
+        val pendingId=pendingLegacyId
+        if(pendingId!=null) root.addView(button("Télécharger les chapitres") {confirmPendingDownload(pendingId)})
         val nav=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
         nav.addView(button("← Précédents") {if(page>0) {page--;showList(read)}},LinearLayout.LayoutParams(0,dp(50),1f))
         nav.addView(button("Suivants →") {if(page+1<pages) {page++;showList(read)}},LinearLayout.LayoutParams(0,dp(50),1f));root.addView(nav)
@@ -88,6 +100,21 @@ class OnlineChaptersActivity:ThemedActivity() {
             list.addView(row)
         }
         root.addView(ScrollView(this).apply {addView(list)},LinearLayout.LayoutParams(-1,0,1f))
+    }
+    private fun confirmPendingDownload(legacyId:String) {
+        AlertDialog.Builder(this).setTitle("Télécharger les chapitres ?")
+            .setMessage("Le roman sera téléchargé en arrière-plan. Vous pourrez suivre, reprendre ou finaliser l’opération depuis Opérations. Les données Flutter restent inchangées.")
+            .setNegativeButton("Annuler",null).setPositiveButton("Télécharger") {_,_->
+                io.execute {
+                    try {
+                        val launch=PendingChapterDownload.prepareAndLaunch(this,legacyId)
+                        runOnUiThread {if(!isFinishing&&!isDestroyed) {
+                            Toast.makeText(this,if(launch.state=="ready") "Téléchargement déjà prêt ; finalisation dans Opérations." else if(launch.created) "Téléchargement démarré." else "Téléchargement repris.",Toast.LENGTH_LONG).show()
+                            startActivity(Intent(this,OperationsActivity::class.java))
+                        }}
+                    } catch(e:Exception) {runOnUiThread {if(!isFinishing&&!isDestroyed) AlertDialog.Builder(this).setMessage("Téléchargement impossible : ${e.message}").setPositiveButton("OK",null).show()}}
+                }
+            }.show()
     }
     private fun setRead(chapter:Chapter,value:Boolean) {
         val current=++serial

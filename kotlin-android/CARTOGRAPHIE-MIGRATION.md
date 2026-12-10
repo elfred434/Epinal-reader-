@@ -1,6 +1,6 @@
 # Cartographie de migration Android Flutter → Kotlin
 
-État au commit `c70a517` (à réévaluer à chaque changement). Cette carte distingue code présent, démonstration partielle et parité vérifiée. Une copie conservée n’est pas une fonctionnalité migrée. La cible est l’application **test**, jamais la stable.
+État au commit `41a2780` (à réévaluer à chaque changement). Cette carte distingue code présent, démonstration partielle et parité vérifiée. Une copie conservée n’est pas une fonctionnalité migrée. La cible est l’application **test**, jamais la stable.
 
 ## Périmètre et architecture
 
@@ -17,9 +17,9 @@
 
 | Source | Fonctionnalités à préserver | État Kotlin |
 |---|---|---|
-| `main.dart` | bibliothèque, recherche, tri/affichage, ouverture, menus, couverture, dernière lecture, import, export, actions et thème | bibliothèque/import/recherche rudimentaires et copies Flutter affichées après import ; actions et parité manquantes |
-| `storage.dart` | index livres, UUID, fichiers/couvertures, catégories, positions, annotations, suppression, romans en attente, édition précédente et journal de restauration | lecture d’index et copies vérifiées expérimentales ; préparation automatique reprenable au premier lancement, bibliothèque native distincte, migration complète non validée |
-| `book_picker.dart` | choix d’un livre pour opérations | à porter |
+| `main.dart` | bibliothèque, recherche, tri/affichage, ouverture, menus, couverture, dernière lecture, import, export, actions et thème | bibliothèque avec recherche, copies Flutter affichées, ouverture CFI, export EPUB/texte, mise à jour, retrait des livres natifs et des copies (sans toucher aux originaux), téléchargement des chapitres des livres en attente ; couverture personnalisée/restauration et menu d’actions complet restent à porter |
+| `storage.dart` | index livres, UUID, fichiers/couvertures, catégories, positions, annotations, suppression, romans en attente, édition précédente et journal de restauration | préparation automatique reprenable au premier lancement, bibliothèque native distincte ; suppression portée : livres natifs (fichier, index, positions/annotations, éditions, catégories) et copies Flutter (copie Kotlin retirée, tombstone côté Kotlin, originaux de la sauvegarde intacts) ; migration complète non validée |
+| `book_picker.dart` | choix d’un livre pour opérations | parcours porté : « Mettre à jour le livre » sur chaque carte ouvre l’écran d’édition puis le sélecteur de fichier ; sélecteur de livre dédié non nécessaire |
 | `book_export.dart` | nom sûr et export EPUB | export SAF des livres natifs et copies Flutter, avec contrôle d’empreinte ; tests d’interface complets à ajouter |
 | `categories.dart` | créer, renommer, supprimer, affecter et filtrer les catégories | copie des catégories Flutter et classement séparé Kotlin : création, renommage, suppression et filtrage ; parcours testé sur émulateur, cas réels à poursuivre |
 | `reader.dart` | lecture EPUB, CFI, progression, navigation, sélection, annotations, paramètres et interactions | lecteur minimal et lecteur EPUB.js CFI expérimental ; notes/signets originaux conservés, modification et suppression par surcouche Kotlin ; taille et thème repris des préférences Flutter puis modifiables ; recherche textuelle limitée dans le lecteur ; tests réels et parité incomplète |
@@ -39,7 +39,7 @@
 | `novel_progress.dart` | chapitres lus, catégories/favoris, liste sauvegardée, historique, export/import de métadonnées | surcouche Kotlin amorcée depuis Flutter pour catégories, lectures, liste et historique ; export/import JSON avec fusion et validation à tester |
 | `novel_text_export.dart` | export texte et lecture de chapitre local | conversion TXT et lecture de chapitre local ; repli hors ligne depuis les copies Flutter associées au roman ; autres cas à valider |
 | `background_download.dart` | journal de tâche, exécution en arrière-plan, notification, cache, reprise et résultat | service Kotlin avec reprise, annulation et préparation des mises à jour de romans Flutter liés ; cas réels et parité à vérifier |
-| `operation_page.dart` | suivi, reprise, annulation, finalisation, confirmation d’édition | suivi, annulation, finalisation et revue des mises à jour téléchargées ; autres cas à vérifier |
+| `operation_page.dart` | suivi, reprise, annulation, finalisation, confirmation d’édition | suivi, reprise, annulation avec cache conservé, finalisation, revue des mises à jour téléchargées et retrait d’un résultat prêt ; autres cas à vérifier |
 | `update.dart` | canal test/stable, contrôle versions, URL et SHA-256, téléchargement et installation | canal test en Kotlin : sélection, téléchargement borné, SHA-256, contrôle du package, version et certificat, installation soumise à Android ; tests d’installation réels et canal stable restent à valider |
 
 ## Données persistantes et invariants
@@ -64,4 +64,4 @@ Flutter Android utilise `FlutterSharedPreferences` avec préfixe natif `flutter.
 
 ## Derniers essais connus
 
-Au commit `c70a517`, tests Android sur émulateur : run 48132727066, incluant le décodage Android des listes Flutter, les catégories, annotations, options, recherche, migration automatique et transfert CFI. Compilation/tests JVM au commit `0c144ed` : run 48131324652. Au commit `5c83524`, mise à jour signée Flutter test v6 → Kotlin v8 : run 48132648444 ; l’essai installe par-dessus, prépare les copies automatiquement, ouvre le lecteur et retrouve une note sur une fixture synthétique, tout en contrôlant les originaux. Ces essais ne prouvent ni parité complète, ni absence de régression sur les données réelles, ni parcours réel de l’updater.
+Au commit `41a2780` (fonctionnalités `0af0ea5` puis `b6854d0`) : compilation/tests JVM https://github.com/elfred434/Epinal-reader-/actions/runs/48647309013 et tests Android sur émulateur https://github.com/elfred434/Epinal-reader-/actions/runs/48647311511 réussis, incluant le téléchargement des chapitres des livres en attente, le retrait des livres natifs et des copies, et la conservation des originaux Flutter. Le contrôle Android du retrait sur `b6854d0` : run 48645339401. Au commit `5c83524`, mise à jour signée Flutter test v6 → Kotlin v8 : run 48132648444 ; l’essai installe par-dessus, prépare les copies automatiquement, ouvre le lecteur et retrouve une note sur une fixture synthétique, tout en contrôlant les originaux. Ces essais ne prouvent ni parité complète, ni absence de régression sur les données réelles, ni parcours réel de l’updater.

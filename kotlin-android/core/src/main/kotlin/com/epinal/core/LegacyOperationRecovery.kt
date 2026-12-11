@@ -8,7 +8,7 @@ import java.security.MessageDigest
 /** Prepares a NEW-book Flutter operation in isolated Kotlin storage, never edits Flutter files. */
 object LegacyOperationRecovery {
     private val lock=Any()
-    data class Candidate(val novel:Novel,val state:String,val restart:Boolean,val origin:String,val pendingBookId:String?)
+    data class Candidate(val novel:Novel,val state:String,val restart:Boolean,val origin:String,val pendingBookId:String?,val refresh:Boolean=false,val updateIdentity:String?=null)
     private fun digest(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it.toInt() and 255)}
     fun inspect(snapshot:File):Candidate {
         LegacySnapshot.verify(snapshot)
@@ -27,7 +27,7 @@ object LegacyOperationRecovery {
             ?: throw IOException("Identité Flutter invalide.")
         if (state.has("refresh") && state.opt("refresh") !is Boolean) throw IOException("Mode de téléchargement invalide.")
         if (state.has("restart") && state.opt("restart") !is Boolean) throw IOException("Mode de reprise invalide.")
-        if (state.optBoolean("refresh",false)) throw IOException("Les mises à jour de livres existants ne sont pas encore prises en charge ; original conservé.")
+        val isRefresh=state.optBoolean("refresh",false)
         val slug=NovelApi.validSlug(state.getString("slug"))
         val prefs=TypedPreferences.decode(File(snapshot,"preferences.json").readText(Charsets.UTF_8))
         val libraryValue=prefs["flutter.library.v2"] ?: "[]"
@@ -43,7 +43,14 @@ object LegacyOperationRecovery {
             book
         } else related.singleOrNull()
         if(link is String && link.isNotBlank() && (associated==null || associated.id!=link)) throw IOException("Lien de roman orphelin ou incohérent ; opération conservée.")
-        val pendingId=associated?.let { book ->
+        // A refresh targets an EXISTING Flutter book: never materialize it as a new book.
+        val refreshBookId=if(isRefresh) {
+            val book=associated ?: throw IOException("Les mises à jour de livres existants ne sont pas encore prises en charge ; original conservé.")
+            if(book.onlinePending || book.onlineSlug!=slug || "books/${book.id}.epub" !in entries)
+                throw IOException("Les mises à jour de livres existants ne sont pas encore prises en charge ; original conservé.")
+            book.id
+        } else null
+        val pendingId=if(isRefresh) null else associated?.let { book ->
             if(!book.onlinePending || book.onlineSlug!=slug || "books/${book.id}.epub" in entries)
                 throw IOException("Les mises à jour de livres existants ne sont pas encore prises en charge ; original conservé.")
             book.id
@@ -51,7 +58,7 @@ object LegacyOperationRecovery {
         val title=state.getString("title").take(300)
         val novel=Novel(slug,title,state.optString("author","").take(300),state.optString("description","").take(10000),
             state.optInt("chapterCount",0).coerceAtLeast(0),state.optString("coverImageUrl","").take(2000))
-        return Candidate(novel,status,state.optBoolean("restart",false),digest(manifestBytes),pendingId)
+        return Candidate(novel,status,state.optBoolean("restart",false),digest(manifestBytes),pendingId,isRefresh,refreshBookId?.let{"legacy:$it"})
     }
     /** Caller ensures the service is not running. Fetching a fresh chapter list may fail offline. */
     fun prepare(snapshot:File,cacheRoot:File,store:NovelJobStore,source:NovelSource):Candidate = synchronized(lock) {
@@ -67,7 +74,7 @@ object LegacyOperationRecovery {
             EpubArchive(file).metadata()
             val bytes=file.readBytes()
             if(digest(bytes)!=expected) throw IOException("Résultat Flutter altéré ; original conservé.")
-            if(current==null) store.create(candidate.novel,false,candidate.origin,candidate.pendingBookId)
+            if(current==null) store.create(candidate.novel,candidate.refresh,candidate.origin,candidate.pendingBookId,candidate.updateIdentity)
             store.stageLegacyResult(candidate.origin,candidate.novel.slug,bytes,candidate.pendingBookId)
         } else {
             if(current==null) {
@@ -75,10 +82,10 @@ object LegacyOperationRecovery {
                     val cacheManifest=File(snapshot,"app_flutter/novel-downloads/${candidate.novel.slug}/manifest.json")
                     if(cacheManifest.exists()) {
                         val chapters=source.chapters(candidate.novel.slug)
-                        LegacyDownloadCacheRecovery.recover(snapshot,candidate.novel.slug,chapters,false,cacheRoot)
+                        LegacyDownloadCacheRecovery.recover(snapshot,candidate.novel.slug,chapters,candidate.refresh,cacheRoot)
                     }
                 } else if(File(cacheRoot,candidate.novel.slug).exists()) throw IOException("Un cache Kotlin existe ; redémarrage non effectué.")
-                store.create(candidate.novel,false,candidate.origin,candidate.pendingBookId)
+                store.create(candidate.novel,candidate.refresh,candidate.origin,candidate.pendingBookId,candidate.updateIdentity)
             }
         }
         candidate

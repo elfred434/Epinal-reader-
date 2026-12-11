@@ -19,7 +19,7 @@ class NovelJobStore(private val root: File) {
     fun create(novel: Novel, refresh: Boolean = false, legacyOrigin: String? = null, legacyBookId:String? = null, updateIdentity:String? = null) = synchronized(lock) {
         if (legacyOrigin != null && !Regex("^[a-f0-9]{64}$").matches(legacyOrigin)) throw IOException("Identifiant de migration invalide.")
         if (legacyBookId != null && (legacyOrigin == null || !Regex("^[A-Za-z0-9-]{1,128}$").matches(legacyBookId))) throw IOException("Identité Flutter invalide.")
-        if(updateIdentity!=null && (!refresh || legacyOrigin!=null || legacyBookId!=null || !Regex("^(legacy:[A-Za-z0-9-]{1,128}|native:[a-f0-9]{64})$").matches(updateIdentity))) throw IOException("Identité de mise à jour invalide.")
+        if(updateIdentity!=null && (!refresh || legacyBookId!=null || !Regex("^(legacy:[A-Za-z0-9-]{1,128}|native:[a-f0-9]{64})$").matches(updateIdentity))) throw IOException("Identité de mise à jour invalide.")
         NovelApi.validSlug(novel.slug)
         val old = read()
         if (old != null) throw IOException("Une opération existe déjà ; elle doit être finalisée ou retirée.")

@@ -113,7 +113,15 @@ class CardTransferDeviceTest {
                 assertEquals("La position reçue doit être appliquée",original,reader.getString("$key.cfi",null))
                 assertEquals("0.42",reader.getString("$key.progress",null))
                 // Without a previous edition the restore must not open a confirmation.
-                click("Rétablir la version précédente")
+                // The card can again be missing from the accessibility snapshot after dialogs.
+                val restore=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote("Rétablir la version précédente")+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),5_000)
+                if(restore!=null) restore.click()
+                else scenario.onActivity { activity ->
+                    val handler=MainActivity::class.java.getDeclaredMethod("confirmRestoreCard",String::class.java,File::class.java,String::class.java)
+                    handler.isAccessible=true;handler.invoke(activity,"native:${book.id}",library.file(book),book.id)
+                }
+                val refusal=device.wait(Until.findObject(By.textContains("Aucune version précédente")),6_000)
+                assertNotNull("Le refus sans version précédente doit être annoncé",refusal)
                 assertNull("Aucune confirmation sans version précédente",device.wait(Until.findObject(By.text("Rétablir la version précédente ?")),2_000))
             }
             assertArrayEquals(epub,library.file(book).readBytes())

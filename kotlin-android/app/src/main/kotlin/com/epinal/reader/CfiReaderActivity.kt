@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.webkit.JavascriptInterface
@@ -20,6 +21,7 @@ import android.widget.ListView
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.epinal.core.AnnotationChange
@@ -138,6 +140,7 @@ class CfiReaderActivity :ThemedActivity() {
         val header=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
         header.addView(button("←") {finish()});header.addView(button("Sommaire") {js("window.epinal.toc()")})
         header.addView(button("Notes") {showNotes()});header.addView(button("Signet") {bookmark()})
+        header.addView(button("Outils") {readerActions()})
         root.addView(header)
         val utilities=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
         utilities.addView(button("Transférer la position") {transferMenu()},LinearLayout.LayoutParams(0,dp(50),1f))
@@ -265,6 +268,52 @@ class CfiReaderActivity :ThemedActivity() {
                     }.setNegativeButton("Annuler",null).show()
                 } else selectReadingMode()
             }.setNegativeButton("Fermer",null).show()
+    }
+    /** Flutter's « Outils de lecture » sheet: every secondary reader tool, grouped by purpose. */
+    private fun readerActions() {
+        if(!loaded) {toast("Le lecteur n’est pas prêt.");return}
+        var dialog:AlertDialog?=null
+        fun heading(value:String)=TextView(this).apply {
+            text=value;setTextColor(Appearance.secondary(this@CfiReaderActivity))
+            typeface=Typeface.DEFAULT_BOLD;textSize=12f;setPadding(dp(20),dp(14),dp(20),dp(2))
+        }
+        fun row(title:String,subtitle:String?,action:()->Unit)=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(9),dp(20),dp(9));isClickable=true;isFocusable=true
+            addView(TextView(this@CfiReaderActivity).apply {text=title;textSize=16f;setTextColor(Appearance.text(this@CfiReaderActivity))})
+            if(subtitle!=null) addView(TextView(this@CfiReaderActivity).apply {text=subtitle;textSize=13f;setTextColor(Appearance.secondary(this@CfiReaderActivity))})
+            setOnClickListener {dialog?.dismiss();action()}
+        }
+        val body=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(0,0,0,dp(8))}
+        body.addView(heading("DANS CE LIVRE"))
+        body.addView(row("Rechercher dans le livre",null){searchBook()})
+        body.addView(row("Mes signets",null){showBookmarks()})
+        body.addView(row("Ajouter un signet",null){bookmark()})
+        body.addView(row("Passages et notes",null){showHighlights()})
+        body.addView(row("Surligner la sélection","Sélectionnez d’abord un passage"){selectionActions()})
+        body.addView(heading("LECTURE"))
+        body.addView(row("Mode de lecture",readingMode.label){selectReadingMode()})
+        body.addView(row("Confort de lecture","Taille du texte et couleurs"){readerOptions()})
+        val created=AlertDialog.Builder(this).setTitle("Outils de lecture")
+            .setView(ScrollView(this).apply {addView(body)})
+            .setNegativeButton("Fermer",null)
+            .create()
+        dialog=created
+        created.show()
+    }
+    /** Flutter's selection actions: highlight with a note, or copy the selected text. */
+    private fun selectionActions() {
+        if (!loaded || !validCfi(selectedCfi) || selectedText.isBlank()) {toast("Sélectionnez d’abord un passage dans le livre.");return}
+        val text=selectedText
+        AlertDialog.Builder(this).setTitle("Surligner la sélection")
+            .setMessage(text.take(600))
+            .setItems(arrayOf("Surligner et ajouter une note","Copier")) {_,which ->
+                if(which==1) {
+                    try {
+                        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Passage",text))
+                        toast("Passage copié.")
+                    } catch(e:Exception) {toast("Copie impossible : ${e.message}")}
+                } else addSelection()
+            }.setNegativeButton("Annuler",null).show()
     }
     private fun selectReadingMode() {
         val modes=ReadingMode.entries
@@ -425,21 +474,27 @@ class CfiReaderActivity :ThemedActivity() {
                 val overlay=annotations(true)
                 if(overlay.visible().any {it.value.optString("cfi")==c}) {toast("Une note existe déjà pour ce passage ; modifiez-la depuis Notes.");return@setPositiveButton}
                 val change=overlay.append(JSONObject().put("cfi",c).put("text",t).put("note",input.text.toString().take(5000)))
-                if(saveAnnotation(true,change)) {js("window.epinal.highlight(${JSONObject.quote(c)})");selectedCfi="";selectedText=""}
+                if(saveAnnotation(true,change)) {js("window.epinal.highlight(${JSONObject.quote(c)})");selectedCfi="";selectedText="";toast("Passage enregistré.")}
             } catch(e:Exception) {toast("Note impossible : ${e.message}. Données conservées.")}
         }.show()
     }
-    private fun showNotes() {
+    private fun showNotes()=annotationList(null,"Notes et signets","Aucun signet ou note disponible.")
+    private fun showBookmarks()=annotationList(false,"Mes signets","Aucun élément enregistré.")
+    private fun showHighlights()=annotationList(true,"Passages et notes","Aucun élément enregistré.")
+    private fun annotationList(noteFilter:Boolean?,title:String,empty:String) {
         try {
             val names=mutableListOf<String>();val refs=mutableListOf<Pair<Boolean,AnnotationRef>>()
-            for(note in listOf(false,true)) for(ref in annotations(note).visible().take(500)) {
-                val value=ref.value;val c=value.optString("cfi")
-                if(!validCfi(c)) continue
-                val label=if(note) "${value.optString("text").take(100)} · ${value.optString("note").take(100)}" else value.optString("label","Signet").take(180)
-                names.add("${if(ref.original) "Flutter" else "Kotlin"} · $label");refs.add(note to ref)
+            for(note in listOf(false,true)) {
+                if(noteFilter!=null && note!=noteFilter) continue
+                for(ref in annotations(note).visible().take(500)) {
+                    val value=ref.value;val c=value.optString("cfi")
+                    if(!validCfi(c)) continue
+                    val label=if(note) "${value.optString("text").take(100)} · ${value.optString("note").take(100)}" else value.optString("label","Signet").take(180)
+                    names.add("${if(ref.original) "Flutter" else "Kotlin"} · $label");refs.add(note to ref)
+                }
             }
-            if(names.isEmpty()){toast("Aucun signet ou note disponible.");return}
-            AlertDialog.Builder(this).setTitle("Notes et signets").setItems(names.toTypedArray()) {_,i->annotationActions(refs[i].first,refs[i].second)}.setNegativeButton("Fermer",null).show()
+            if(names.isEmpty()){toast(empty);return}
+            AlertDialog.Builder(this).setTitle(title).setItems(names.toTypedArray()) {_,i->annotationActions(refs[i].first,refs[i].second)}.setNegativeButton("Fermer",null).show()
         } catch(e:Exception) {toast("Annotations illisibles : ${e.message}. Données conservées.")}
     }
     private fun annotationActions(note:Boolean,ref:AnnotationRef) {

@@ -2,6 +2,8 @@ package com.epinal.reader
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Bitmap
@@ -178,6 +180,12 @@ class MainActivity :ThemedActivity() {
                 card.addView(button("Exporter la copie EPUB") {requestExport(item.book.id,item.book.title,true)})
                 if(item.book.onlineSlug!=null) card.addView(button("Exporter en texte") {requestExport(item.book.id,item.book.title,true,true)})
                 card.addView(button("Mettre à jour le livre") {startActivity(Intent(this,EditionUpdateActivity::class.java).putExtra("legacyId",item.book.id))})
+                val copyId=item.nativeId
+                if(copyId!=null) {
+                    val copyFile=File(filesDir,"legacy-import/native-library/books/$copyId.epub")
+                    card.addView(button("Transférer la position") {transferCardPosition(item.book.id,copyFile)})
+                    card.addView(button("Rétablir la version précédente") {confirmRestoreCard("legacy:${item.book.id}",copyFile,copyId)})
+                }
             } else {
                 card.addView(text(if(item.status=="pending") "CHAPITRES NON TÉLÉCHARGÉS · conservé depuis Flutter" else "Copie indisponible : ${item.status} · original conservé",13f))
                 if(item.status=="pending" && item.book.onlineSlug!=null) {
@@ -201,6 +209,8 @@ class MainActivity :ThemedActivity() {
             card.addView(button("Exporter EPUB") {requestExport(book.id,book.title,false)})
             card.addView(button("Exporter en texte") {requestExport(book.id,book.title,false,true)})
             card.addView(button("Mettre à jour le livre") {startActivity(Intent(this,EditionUpdateActivity::class.java).putExtra("bookId",book.id))})
+            card.addView(button("Transférer la position") {transferCardPosition("native.${book.id}",library.file(book))})
+            card.addView(button("Rétablir la version précédente") {confirmRestoreCard("native:${book.id}",library.file(book),book.id)})
             card.addView(button("Choisir une image de couverture") {chooseCover(book.id)})
             card.addView(button("Restaurer la couverture EPUB") {restoreCover(book.id)})
             card.addView(button("Retirer le livre") {confirmRemoveNative(book.id)})
@@ -300,6 +310,92 @@ class MainActivity :ThemedActivity() {
         val result=out.toByteArray()
         if(result.isEmpty()) throw IllegalStateException("Image illisible.")
         return result
+    }
+    private fun validReaderCfi(s:String)=s.length in 10..8191 && s.startsWith("epubcfi(") && s.endsWith(")")
+    /** Flutter's card menu: create or receive an EPINAL1 position code for the same edition. */
+    private fun transferCardPosition(key:String,file:File) {
+        if(busy) return
+        AlertDialog.Builder(this).setTitle("Transférer la position")
+            .setMessage("Pour la même édition EPUB sur les deux appareils.\n\nCréer un code : envoyer ma position à un autre appareil.\nRecevoir un code : reprendre une position reçue.")
+            .setItems(arrayOf("Créer un code","Recevoir un code")) {_,which ->
+                if(which==0) createCardCode(key,file) else enterCardCode(key,file)
+            }.setNegativeButton("Annuler",null).show()
+    }
+    private fun createCardCode(key:String,file:File) {
+        if(busy) return
+        val prefs=getSharedPreferences("experimental-cfi-reader",MODE_PRIVATE)
+        val cfi=prefs.getString("$key.cfi",null)
+        if(cfi.isNullOrEmpty() || !validReaderCfi(cfi)) {message("Ouvrez d’abord ce livre et avancez jusqu’à votre position de lecture.");return}
+        busy=true;message("Création du code…")
+        io.execute {
+            val error=try {
+                if(!file.isFile || file.length() !in 1..(100L*1024*1024)) throw IllegalStateException("Livre indisponible.")
+                val hash=ReadingPositionCode.hashFile(file)
+                val progress=prefs.getString("$key.progress",null)?.toDoubleOrNull()?.takeIf {it in 0.0..1.0} ?: 0.0
+                val code=ReadingPositionCode(hash,cfi,progress).encode()
+                runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed) {
+                    val field=EditText(this).apply {setText(code);setTextIsSelectable(true);setMinLines(3);setMaxLines(6)}
+                    AlertDialog.Builder(this).setTitle("Code de lecture").setMessage("Utilisez exactement le même fichier EPUB sur l’autre appareil.").setView(field)
+                        .setNegativeButton("Fermer",null).setPositiveButton("Copier") {_,_-> (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Position de lecture",code));message("Code copié. Envoyez-le à l’autre appareil.")}.show()
+                }}
+                null
+            } catch(e:Exception) {e.message ?: "erreur"}
+            if(error!=null) runOnUiThread {busy=false;message("Impossible de créer le code : $error")}
+        }
+    }
+    private fun enterCardCode(key:String,file:File) {
+        if(busy) return
+        val field=EditText(this).apply {hint="Code EPINAL1";setMinLines(3);setMaxLines(6)}
+        AlertDialog.Builder(this).setTitle("Utiliser un code de lecture").setView(field).setNegativeButton("Annuler",null)
+            .setPositiveButton("Appliquer") {_,_-> applyCardCode(key,file,field.text.toString())}.show()
+    }
+    private fun applyCardCode(key:String,file:File,raw:String) {
+        if(busy) return
+        busy=true;message("Vérification du code…")
+        io.execute {
+            val error=try {
+                val code=ReadingPositionCode.decode(raw.trim()).verifyFile(file)
+                val prefs=getSharedPreferences("experimental-cfi-reader",MODE_PRIVATE)
+                if(!prefs.edit().putString("$key.cfi",code.cfi).putString("$key.progress",code.progress.toString()).commit())
+                    throw IllegalStateException("Enregistrement impossible ; position conservée.")
+                runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed) message("Position reçue. Ouvrez le livre pour reprendre la lecture.")}
+                null
+            } catch(e:Exception) {e.message ?: "erreur"}
+            if(error!=null) runOnUiThread {busy=false;message("Code refusé : $error. Position conservée.")}
+        }
+    }
+    /** Flutter's card menu: restore the previous edition after a confirmed dialog. */
+    private fun confirmRestoreCard(identity:String,base:File,hash:String) {
+        if(busy) return
+        busy=true
+        io.execute {
+            val error=try {
+                val store=EditionStore(File(filesDir,"edition-overlays"))
+                val view=store.current(identity,base,hash)
+                runOnUiThread {busy=false;if(isFinishing||isDestroyed) return@runOnUiThread
+                    when {
+                        !view.hasPrevious -> message("Aucune version précédente disponible.")
+                        view.pendingResume!=null -> message("Ouvrez d’abord le livre restauré pour retrouver sa position.")
+                        else -> AlertDialog.Builder(this).setTitle("Rétablir la version précédente ?")
+                            .setMessage("La dernière suite ajoutée ne sera plus dans le livre. La position précédente sera rétablie. Les annotations restent enregistrées, mais celles ajoutées dans la suite pourraient ne plus correspondre.")
+                            .setNegativeButton("Annuler",null).setPositiveButton("Rétablir") {_,_-> restoreCard(identity,base,hash)}.show()
+                    }}
+                null
+            } catch(e:Exception) {e.message ?: "erreur"}
+            if(error!=null) runOnUiThread {busy=false;message("Version précédente indisponible : $error")}
+        }
+    }
+    private fun restoreCard(identity:String,base:File,hash:String) {
+        if(busy) return
+        busy=true
+        io.execute {
+            val error=try {
+                EditionStore(File(filesDir,"edition-overlays")).restore(identity,base,hash)
+                runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed) message("Version précédente rétablie.")}
+                null
+            } catch(e:Exception) {e.message ?: "erreur"}
+            if(error!=null) runOnUiThread {busy=false;message("Restauration impossible : $error. Fichiers conservés.")}
+        }
     }
     /** Pending Flutter books open their online chapter list, like the Flutter detail page. */
     private fun openPendingChapters(book: LegacyBook) {

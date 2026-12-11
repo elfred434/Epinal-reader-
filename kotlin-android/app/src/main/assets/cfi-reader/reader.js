@@ -6,6 +6,28 @@
     try { window.EpinalBridge.post(JSON.stringify({ event: event, data: data || {} })); } catch (_) {}
   }
   function cfi(value) { return typeof value === 'string' && value.length < 8192 && /^epubcfi\([\s\S]+\)$/.test(value); }
+  let locationsRequested = false;
+  function sendPosition(loc) {
+    if (!loc || !loc.start || !cfi(loc.start.cfi)) return;
+    const payload = { cfi: loc.start.cfi };
+    let p = null;
+    try {
+      if (book && book.locations && typeof book.locations.percentageFromCfi === 'function') {
+        const v = book.locations.percentageFromCfi(loc.start.cfi);
+        if (typeof v === 'number' && isFinite(v) && v >= 0 && v <= 1) p = v;
+      }
+    } catch (_) {}
+    if (p === null && typeof loc.start.percentage === 'number' && isFinite(loc.start.percentage) && loc.start.percentage >= 0 && loc.start.percentage <= 1) p = loc.start.percentage;
+    if (p !== null) payload.progress = p;
+    send('position', payload);
+    if (!locationsRequested && book && book.locations && typeof book.locations.generate === 'function') {
+      locationsRequested = true;
+      Promise.resolve(book.locations.generate(1600)).then(function () {
+        const current = rendition && rendition.currentLocation ? rendition.currentLocation() : null;
+        if (current && current.start && cfi(current.start.cfi)) sendPosition(current);
+      }).catch(function () {});
+    }
+  }
   function applyAppearance() {
     if (!rendition) return;
     const colors=[['#ffffff','#1d1d1d'],['#f4ecd9','#43372a'],['#171717','#e8e8e8'],['#e9e4ce','#343a2e']][readerTheme];
@@ -70,7 +92,7 @@
         });
         applyAppearance();
         rendition.on('relocated', function (loc) {
-          if (token === generation && ready && !transfer && loc && loc.start && cfi(loc.start.cfi)) send('position', { cfi: loc.start.cfi });
+          if (token === generation && ready && !transfer && loc && loc.start && cfi(loc.start.cfi)) sendPosition(loc);
         });
         rendition.on('selected', function (range, contents) {
           try {
@@ -88,7 +110,7 @@
           ready = true;
           send('ready', {});
           const loc = rendition.currentLocation();
-          if (loc && loc.start && cfi(loc.start.cfi)) send('position', { cfi: loc.start.cfi });
+          if (loc && loc.start && cfi(loc.start.cfi)) sendPosition(loc);
         }).catch(function (error) { if (token === generation) send('error', { message: 'Position ou livre non lisible : ' + String(error).slice(0, 400) }); });
       } catch (error) { send('error', { message: String(error).slice(0, 500) }); }
     },

@@ -188,7 +188,13 @@ class CfiReaderActivity :ThemedActivity() {
                     "ready" -> {loaded=true;position?.text="Lecteur CFI expérimental · ouvert"}
                     "position" -> {
                         val c=data.optString("cfi")
-                        if (loaded && validCfi(c)) {currentCfi=c;prefs.edit().putString("$legacyId.cfi",c).apply()}
+                        if (loaded && validCfi(c)) {
+                            currentCfi=c
+                            val p=data.optDouble("progress",Double.NaN)
+                            val editor=prefs.edit().putString("$legacyId.cfi",c)
+                            if(p.isFinite() && p in 0.0..1.0) editor.putString("$legacyId.progress",p.toString())
+                            editor.apply()
+                        }
                     }
                     "pageTurn" -> {if(readingMode==ReadingMode.flipBook && loaded && transferToken==null) turnPage(data.optBoolean("forward"),data.optBoolean("fromTop"))}
                     "searchResults" -> showSearchResults(data)

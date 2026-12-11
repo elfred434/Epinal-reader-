@@ -1,0 +1,78 @@
+package com.epinal.reader
+
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import java.util.regex.Pattern
+import com.epinal.core.Chapter
+import com.epinal.core.CollectedNovel
+import com.epinal.core.EpubBuilder
+import com.epinal.core.NativeLibrary
+import com.epinal.core.Novel
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/** Card menu position transfer and previous-edition restore, like Flutter's book menu. */
+@RunWith(AndroidJUnit4::class)
+class CardTransferDeviceTest {
+    private fun views(v:View):List<View> = listOf(v) + if(v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+    @Test fun cardTransferRoundTripsAndRestoreStaysGuarded() {
+        val ctx=ApplicationProvider.getApplicationContext<Context>()
+        val nativeRoot=File(ctx.filesDir,"native-library")
+        assertFalse("Le test exige une bibliothèque prototype vide",nativeRoot.exists())
+        val reader=ctx.getSharedPreferences("experimental-cfi-reader",Context.MODE_PRIVATE)
+        val flutter=ctx.getSharedPreferences("FlutterSharedPreferences",Context.MODE_PRIVATE)
+        assertTrue("Le test exige des préférences Flutter vides",flutter.all.isEmpty())
+        var key=""
+        try {
+            val epub=EpubBuilder.build(Novel("roman","Titre transfert","Auteur","",1),CollectedNovel(listOf(Chapter("1","Un")),mapOf("1" to listOf("Texte du chapitre"))))
+            val library=NativeLibrary(nativeRoot);val book=library.import(epub.inputStream())
+            key="native.${book.id}"
+            val original="epubcfi(/6/4!/4/4/1:9)"
+            assertTrue(reader.edit().putString("$key.cfi",original).putString("$key.progress","0.42").commit())
+            val device=UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+            fun click(label:String) {
+                val item=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote(label)+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),30000)
+                assertNotNull("Élément absent : $label",item);item.click()
+            }
+            ActivityScenario.launch<MainActivity>(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)).use {
+                click("Transférer la position");click("Créer un code")
+                val field=device.wait(Until.findObject(By.text(Pattern.compile("^EPINAL1\\."))),15_000)
+                assertNotNull("Le code EPINAL1 doit s’afficher",field)
+                val code=field.text
+                assertTrue("Code inattendu : $code",code.startsWith("EPINAL1."))
+                click("Fermer")
+                // Another saved position must be replaced only after a verified receive.
+                assertTrue(reader.edit().putString("$key.cfi","epubcfi(/6/2)").commit())
+                click("Transférer la position");click("Recevoir un code")
+                val input=device.wait(Until.findObject(By.hint("Code EPINAL1")),10_000)
+                assertNotNull("Le champ de code doit s’ouvrir",input)
+                input.text=code
+                click("Appliquer")
+                val deadline=SystemClock.uptimeMillis()+15_000
+                while(SystemClock.uptimeMillis()<deadline && reader.getString("$key.cfi",null)!=original) SystemClock.sleep(100)
+                assertEquals("La position reçue doit être appliquée",original,reader.getString("$key.cfi",null))
+                assertEquals("0.42",reader.getString("$key.progress",null))
+                // Without a previous edition the restore must not open a confirmation.
+                click("Rétablir la version précédente")
+                assertNull("Aucune confirmation sans version précédente",device.wait(Until.findObject(By.text("Rétablir la version précédente ?")),2_000))
+            }
+            assertArrayEquals(epub,library.file(book).readBytes())
+            assertTrue("Les préférences Flutter doivent rester intactes",flutter.all.isEmpty())
+        } finally {
+            nativeRoot.deleteRecursively()
+            if(key.isNotEmpty()) reader.edit().remove("$key.cfi").remove("$key.progress").commit()
+        }
+    }
+}

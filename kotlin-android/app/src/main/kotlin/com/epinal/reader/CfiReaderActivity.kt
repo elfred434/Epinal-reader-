@@ -233,7 +233,7 @@ class CfiReaderActivity :ThemedActivity() {
         if(token!=searchToken) return
         searchToken=null
         val items=data.optJSONArray("items") ?: JSONArray();val captions=mutableListOf<String>();val targets=mutableListOf<String>()
-        for(i in 0 until minOf(items.length(),200)) {
+        for(i in 0 until minOf(items.length(),1000)) {
             val item=items.optJSONObject(i) ?: continue;val cfi=item.optString("cfi")
             if(!validCfi(cfi)) continue
             captions.add(item.optString("excerpt").take(200));targets.add(cfi)
@@ -241,7 +241,7 @@ class CfiReaderActivity :ThemedActivity() {
         val skipped=data.optInt("skipped").coerceAtLeast(0);val limited=data.optBoolean("limited")
         val details=buildString {
             append("${captions.size} résultat(s).")
-            if(limited) append(" Résultats limités à 200.")
+            if(limited) append(" Résultats limités à 1000.")
             if(skipped>0) append(" $skipped section(s) trop volumineuses ou illisibles ont été ignorées.")
         }
         if(captions.isEmpty()) {AlertDialog.Builder(this).setTitle("Recherche").setMessage(details).setPositiveButton("Fermer",null).show();return}
@@ -406,15 +406,17 @@ class CfiReaderActivity :ThemedActivity() {
     }
     private fun showToc(items:JSONArray) {
         val targets=mutableListOf<String>();val labels=mutableListOf<String>()
-        for (i in 0 until minOf(items.length(),300)) {
+        for (i in 0 until minOf(items.length(),2000)) {
             val item=items.optJSONObject(i) ?: continue
             val target=item.optString("href");if (target.isBlank() || target.length>2000 || target.contains('\\') || target.startsWith("//") || Regex("^[A-Za-z][A-Za-z0-9+.-]*:").containsMatchIn(target)) continue
-            targets.add(target);labels.add("  ".repeat(item.optInt("depth").coerceIn(0,5))+item.optString("label").take(200))
+            val label=item.optString("label").take(200).trim()
+            targets.add(target);labels.add("  ".repeat(item.optInt("depth").coerceIn(0,5))+(if(label.isEmpty()) "Sans titre" else label))
         }
         if (labels.isEmpty()) {toast("Sommaire indisponible.");return}
         val container=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(dp(16),0,dp(16),0)}
-        val search=EditText(this).apply {hint="Rechercher un chapitre";setSingleLine(true)}
+        val search=EditText(this).apply {hint="Rechercher un chapitre · titre ou numéro";setSingleLine(true)}
         val count=TextView(this)
+        val notice=TextView(this)
         val list=ListView(this)
         val filtered=mutableListOf<Int>()
         val adapter=ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,mutableListOf<String>())
@@ -424,13 +426,14 @@ class CfiReaderActivity :ThemedActivity() {
             filtered.clear();adapter.clear()
             for(i in labels.indices) if(ChapterSearch.normalize(labels[i]).contains(query)) {filtered.add(i);adapter.add(labels[i])}
             count.text="${filtered.size} / ${labels.size}"
+            notice.text=if(adapter.isEmpty && query.isNotBlank()) "Aucun chapitre trouvé." else ""
         }
         search.addTextChangedListener(object:TextWatcher {
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
             override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {update()}
             override fun afterTextChanged(s:Editable?) {}
         })
-        container.addView(search);container.addView(count);container.addView(list,LinearLayout.LayoutParams(-1,dp(400)))
+        container.addView(search);container.addView(count);container.addView(notice);container.addView(list,LinearLayout.LayoutParams(-1,dp(400)))
         val dialog=AlertDialog.Builder(this).setTitle("Sommaire").setView(container).setNegativeButton("Fermer",null).create()
         list.setOnItemClickListener {_,_,index,_->
             if(index in filtered.indices) js("window.epinal.display(${JSONObject.quote(targets[filtered[index]])})")

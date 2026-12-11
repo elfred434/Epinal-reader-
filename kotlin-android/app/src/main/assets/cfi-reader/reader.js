@@ -99,14 +99,14 @@
       let index=0, skipped=0, limited=false;
       function next() {
         if (currentGeneration!==generation || serial!==searchSerial) return Promise.resolve();
-        if (index>=items.length || hits.length>=200) {limited=limited || index<items.length;return Promise.resolve();}
+        if (index>=items.length || hits.length>=1000) {limited=limited || index<items.length;return Promise.resolve();}
         const item=items[index++], alreadyLoaded=!!item.document;
         return Promise.resolve().then(function () {return item.load(currentBook.load.bind(currentBook));}).then(function () {
           const text=item.document && item.document.documentElement ? item.document.documentElement.textContent : null;
-          if (typeof text !== 'string' || text.length>200000) {skipped++;return;}
+          if (typeof text !== 'string' || text.length>2000000) {skipped++;return;}
           const found=item.find(query.trim());
           for (const hit of found) {
-            if (hits.length>=200) {limited=true;break;}
+            if (hits.length>=1000) {limited=true;break;}
             if (hit && cfi(hit.cfi)) hits.push({cfi:hit.cfi,excerpt:String(hit.excerpt || '').slice(0,200)});
           }
         }).catch(function () {skipped++;}).then(function () {
@@ -169,7 +169,7 @@
         function visit(items, depth) {
           if (!Array.isArray(items) || depth > 6) return;
           items.forEach(function (entry) {
-            if (rows.length < 300 && typeof entry.href === 'string') rows.push({ label: String(entry.label || 'Section').slice(0,200), href: entry.href.slice(0,2000), depth: depth });
+            if (rows.length < 2000 && typeof entry.href === 'string') rows.push({ label: String(entry.label || 'Sans titre').slice(0,200), href: entry.href.slice(0,2000), depth: depth });
             visit(entry.subitems, depth+1);
           });
         }

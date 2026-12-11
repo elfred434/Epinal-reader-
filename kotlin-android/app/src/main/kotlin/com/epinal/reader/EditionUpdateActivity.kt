@@ -143,7 +143,7 @@ class EditionUpdateActivity:ThemedActivity() {
                 runOnUiThread {
                     if(isFinishing || isDestroyed) {copy.delete();return@runOnUiThread}
                     candidate?.delete();candidate=copy;operationId=op;busy=false;choose.isEnabled=true
-                    if(review.added.isEmpty() && review.conflicts.isEmpty()) {candidate?.delete();candidate=null;loadTarget("Aucune nouveauté détectée.")}
+                    if(review.added.isEmpty() && review.conflicts.isEmpty()) {candidate?.delete();candidate=null;loadTarget("Aucune nouvelle section ou modification détectée.")}
                     else reviewSummary(t,review)
                 }
             } catch(e:Exception) {

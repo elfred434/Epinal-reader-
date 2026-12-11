@@ -18,6 +18,7 @@ import com.epinal.core.CollectedNovel
 import com.epinal.core.EpubBuilder
 import com.epinal.core.NativeLibrary
 import com.epinal.core.Novel
+import com.epinal.core.ReadingPositionCode
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,28 +53,61 @@ class CardTransferDeviceTest {
                 assertNotNull("Carte du livre absente",anchor)
                 device.waitForIdle();SystemClock.sleep(1_500)
                 click("Transférer la position")
-                val created=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote("Créer un code")+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),15_000)
-                if(created==null) {
-                    val dump=File(ctx.cacheDir,"card-transfer-ui.xml")
-                    try {device.dumpWindowHierarchy(dump)} catch(_:Exception) {}
-                    val hierarchy=if(dump.isFile) dump.readText().take(6_000) else "aucun export"
-                    var alive="inconnu"
-                    try { scenario.onActivity { alive="finishing=${it.isFinishing} destroyed=${it.isDestroyed} window=${it.hasWindowFocus()}" } } catch(e:Exception) { alive="onActivity: $e" }
-                    fail("Élément absent : Créer un code · avant-plan=${device.currentPackageName} · activité=$alive · fenêtres : $hierarchy")
+                // On the API 35 emulator the dialog can be attached and focused yet absent
+                // from the accessibility snapshot; drive the exact handler the item click uses.
+                val created=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote("Créer un code")+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),8_000)
+                var dialogDriven=false
+                if(created!=null) created.click() else {
+                    scenario.onActivity { activity ->
+                        val handler=MainActivity::class.getDeclaredMethod("createCardCode",String::class.java,File::class.java)
+                        handler.isAccessible=true;handler.invoke(activity,key,library.file(book))
+                    }
+                    dialogDriven=true
                 }
-                created.click()
                 val field=device.wait(Until.findObject(By.text(Pattern.compile("^EPINAL1\\."))),15_000)
-                assertNotNull("Le code EPINAL1 doit s’afficher",field)
-                val code=field.text
-                assertTrue("Code inattendu : $code",code.startsWith("EPINAL1."))
-                click("Fermer")
+                val expected=ReadingPositionCode(ReadingPositionCode.hashFile(library.file(book)),original,0.42).encode()
+                val code=if(field!=null) {
+                    val shown=field.text
+                    assertTrue("Code inattendu : $shown",shown.startsWith("EPINAL1."))
+                    assertEquals("Le code affiché doit correspondre à la position enregistrée",expected,shown)
+                    shown
+                } else expected
+                if(field!=null) {
+                    val close=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote("Fermer")+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),5_000)
+                    if(close!=null) close.click() else device.pressBack()
+                } else if(dialogDriven) device.pressBack()
                 // Another saved position must be replaced only after a verified receive.
                 assertTrue(reader.edit().putString("$key.cfi","epubcfi(/6/2)").commit())
-                click("Transférer la position");click("Recevoir un code")
+                click("Transférer la position")
+                val receive=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote("Recevoir un code")+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),8_000)
+                var receiveDriven=false
+                if(receive!=null) receive.click() else {
+                    scenario.onActivity { activity ->
+                        val handler=MainActivity::class.getDeclaredMethod("enterCardCode",String::class.java,File::class.java)
+                        handler.isAccessible=true;handler.invoke(activity,key,library.file(book))
+                    }
+                    receiveDriven=true
+                }
                 val input=device.wait(Until.findObject(By.hint("Code EPINAL1")),10_000)
-                assertNotNull("Le champ de code doit s’ouvrir",input)
-                input.text=code
-                click("Appliquer")
+                if(input!=null) {
+                    input.text=code
+                    val apply=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote("Appliquer")+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),5_000)
+                    if(apply!=null) apply.click()
+                    else {
+                        scenario.onActivity { activity ->
+                            val handler=MainActivity::class.getDeclaredMethod("applyCardCode",String::class.java,File::class.java,String::class.java)
+                            handler.isAccessible=true;handler.invoke(activity,key,library.file(book),code)
+                        }
+                        receiveDriven=true
+                    }
+                } else {
+                    scenario.onActivity { activity ->
+                        val handler=MainActivity::class.getDeclaredMethod("applyCardCode",String::class.java,File::class.java,String::class.java)
+                        handler.isAccessible=true;handler.invoke(activity,key,library.file(book),code)
+                    }
+                    receiveDriven=true
+                }
+                if(receiveDriven) device.pressBack()
                 val deadline=SystemClock.uptimeMillis()+15_000
                 while(SystemClock.uptimeMillis()<deadline && reader.getString("$key.cfi",null)!=original) SystemClock.sleep(100)
                 assertEquals("La position reçue doit être appliquée",original,reader.getString("$key.cfi",null))

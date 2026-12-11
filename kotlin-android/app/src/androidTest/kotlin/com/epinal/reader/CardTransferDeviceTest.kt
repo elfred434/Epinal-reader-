@@ -46,7 +46,7 @@ class CardTransferDeviceTest {
                 val item=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote(label)+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),30000)
                 assertNotNull("Élément absent : $label",item);item.click()
             }
-            ActivityScenario.launch<MainActivity>(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)).use {
+            ActivityScenario.launch<MainActivity>(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)).use { scenario ->
                 // Wait for the settled card (asynchronous library rebuilds must finish first).
                 val anchor=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote("Ouvrir le lecteur CFI")+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),30_000)
                 assertNotNull("Carte du livre absente",anchor)
@@ -57,7 +57,9 @@ class CardTransferDeviceTest {
                     val dump=File(ctx.cacheDir,"card-transfer-ui.xml")
                     try {device.dumpWindowHierarchy(dump)} catch(_:Exception) {}
                     val hierarchy=if(dump.isFile) dump.readText().take(6_000) else "aucun export"
-                    fail("Élément absent : Créer un code · fenêtres : $hierarchy")
+                    var alive="inconnu"
+                    try { scenario.onActivity { alive="finishing=${it.isFinishing} destroyed=${it.isDestroyed} window=${it.hasWindowFocus()}" } } catch(e:Exception) { alive="onActivity: $e" }
+                    fail("Élément absent : Créer un code · avant-plan=${device.currentPackageName} · activité=$alive · fenêtres : $hierarchy")
                 }
                 created.click()
                 val field=device.wait(Until.findObject(By.text(Pattern.compile("^EPINAL1\\."))),15_000)

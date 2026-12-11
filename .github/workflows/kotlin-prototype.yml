@@ -25,3 +25,11 @@ jobs:
           name: Epinal-Kotlin-prototype-non-final
           path: kotlin-android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 7
+      - name: Conserver les rapports de tests JVM
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-tests-jvm-kotlin
+          path: kotlin-android/core/build/reports/tests/test/
+          if-no-files-found: ignore
+          retention-days: 7

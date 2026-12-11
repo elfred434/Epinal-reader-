@@ -31,12 +31,7 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            cd kotlin-android
-            gradle --no-daemon :app:connectedDebugAndroidTest
-            status=$?
-            adb logcat -d -v threadtime > ../logcat-android-test.txt || true
-            exit $status
+          script: cd kotlin-android && gradle --no-daemon :app:connectedDebugAndroidTest; status=$?; adb logcat -d -v threadtime > ../logcat-android-test.txt || true; exit $status
       - name: Conserver les rapports de test
         if: always()
         uses: actions/upload-artifact@v4

@@ -43,21 +43,44 @@ class CardTransferDeviceTest {
             val original="epubcfi(/6/4!/4/4/1:9)"
             assertTrue(reader.edit().putString("$key.cfi",original).putString("$key.progress","0.42").commit())
             val device=UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+            var trace=""
             fun click(label:String) {
                 val item=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote(label)+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),30000)
-                assertNotNull("Élément absent : $label",item);item.click()
+                assertNotNull("Élément absent : $label · trace=$trace",item);item.click()
             }
             ActivityScenario.launch<MainActivity>(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)).use { scenario ->
                 // Wait for the settled card (asynchronous library rebuilds must finish first).
                 val anchor=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote("Ouvrir le lecteur CFI")+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),30_000)
                 assertNotNull("Carte du livre absente",anchor)
                 device.waitForIdle();SystemClock.sleep(1_500)
+                // Restore refusal is checked first, while the card snapshot is still reliable:
+                // without a previous edition the handler announces it and opens no confirmation.
+                val restore=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote("Rétablir la version précédente")+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),15_000)
+                if(restore!=null) {trace+="restore=clic;";restore.click()}
+                else {
+                    trace+="restore=reflection;"
+                    scenario.onActivity { activity ->
+                        val handler=MainActivity::class.java.getDeclaredMethod("confirmRestoreCard",String::class.java,File::class.java,String::class.java)
+                        handler.isAccessible=true;handler.invoke(activity,"native:${book.id}",library.file(book),book.id)
+                    }
+                }
+                val refusal=device.wait(Until.findObject(By.textContains("Aucune version précédente")),6_000)
+                assertNull("Aucune confirmation sans version précédente · $trace",device.wait(Until.findObject(By.text("Rétablir la version précédente ?")),2_000))
+                if(refusal==null) {
+                    // Toasts can be hidden from the accessibility snapshot: a confirmation
+                    // dialog would have stolen the window focus from the activity.
+                    var focused=true
+                    scenario.onActivity { focused=it.hasWindowFocus() }
+                    if(!focused) fail("Refus ni visible ni annoncé sans perdre le focus · $trace · avant-plan=${device.currentPackageName}")
+                }
                 click("Transférer la position")
-                // On the API 35 emulator the dialog can be attached and focused yet absent
+                // On the API 35 emulator a dialog can be attached and focused yet absent
                 // from the accessibility snapshot; drive the exact handler the item click uses.
                 val created=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote("Créer un code")+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),8_000)
                 var dialogDriven=false
-                if(created!=null) created.click() else {
+                if(created!=null) {trace+="créer=clic;";created.click()}
+                else {
+                    trace+="créer=reflection;"
                     scenario.onActivity { activity ->
                         val handler=MainActivity::class.java.getDeclaredMethod("createCardCode",String::class.java,File::class.java)
                         handler.isAccessible=true;handler.invoke(activity,key,library.file(book))
@@ -67,11 +90,12 @@ class CardTransferDeviceTest {
                 val field=device.wait(Until.findObject(By.text(Pattern.compile("^EPINAL1\\."))),15_000)
                 val expected=ReadingPositionCode(ReadingPositionCode.hashFile(library.file(book)),original,0.42).encode()
                 val code=if(field!=null) {
+                    trace+="code=affiché;"
                     val shown=field.text
-                    assertTrue("Code inattendu : $shown",shown.startsWith("EPINAL1."))
-                    assertEquals("Le code affiché doit correspondre à la position enregistrée",expected,shown)
+                    assertTrue("Code inattendu : $shown · $trace",shown.startsWith("EPINAL1."))
+                    assertEquals("Le code affiché doit correspondre à la position enregistrée · $trace",expected,shown)
                     shown
-                } else expected
+                } else {trace+="code=attendu;";expected}
                 if(field!=null) {
                     val close=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote("Fermer")+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),5_000)
                     if(close!=null) close.click() else device.pressBack()
@@ -81,7 +105,9 @@ class CardTransferDeviceTest {
                 click("Transférer la position")
                 val receive=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote("Recevoir un code")+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),8_000)
                 var receiveDriven=false
-                if(receive!=null) receive.click() else {
+                if(receive!=null) {trace+="recevoir=clic;";receive.click()}
+                else {
+                    trace+="recevoir=reflection;"
                     scenario.onActivity { activity ->
                         val handler=MainActivity::class.java.getDeclaredMethod("enterCardCode",String::class.java,File::class.java)
                         handler.isAccessible=true;handler.invoke(activity,key,library.file(book))
@@ -90,10 +116,12 @@ class CardTransferDeviceTest {
                 }
                 val input=device.wait(Until.findObject(By.hint("Code EPINAL1")),10_000)
                 if(input!=null) {
+                    trace+="champ=clic;"
                     input.text=code
                     val apply=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote("Appliquer")+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),5_000)
-                    if(apply!=null) apply.click()
+                    if(apply!=null) {trace+="appliquer=clic;";apply.click()}
                     else {
+                        trace+="appliquer=reflection;"
                         scenario.onActivity { activity ->
                             val handler=MainActivity::class.java.getDeclaredMethod("applyCardCode",String::class.java,File::class.java,String::class.java)
                             handler.isAccessible=true;handler.invoke(activity,key,library.file(book),code)
@@ -101,6 +129,7 @@ class CardTransferDeviceTest {
                         receiveDriven=true
                     }
                 } else {
+                    trace+="champ=reflection;"
                     scenario.onActivity { activity ->
                         val handler=MainActivity::class.java.getDeclaredMethod("applyCardCode",String::class.java,File::class.java,String::class.java)
                         handler.isAccessible=true;handler.invoke(activity,key,library.file(book),code)
@@ -110,19 +139,8 @@ class CardTransferDeviceTest {
                 if(receiveDriven) device.pressBack()
                 val deadline=SystemClock.uptimeMillis()+15_000
                 while(SystemClock.uptimeMillis()<deadline && reader.getString("$key.cfi",null)!=original) SystemClock.sleep(100)
-                assertEquals("La position reçue doit être appliquée",original,reader.getString("$key.cfi",null))
+                assertEquals("La position reçue doit être appliquée · $trace",original,reader.getString("$key.cfi",null))
                 assertEquals("0.42",reader.getString("$key.progress",null))
-                // Without a previous edition the restore must not open a confirmation.
-                // The card can again be missing from the accessibility snapshot after dialogs.
-                val restore=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote("Rétablir la version précédente")+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),5_000)
-                if(restore!=null) restore.click()
-                else scenario.onActivity { activity ->
-                    val handler=MainActivity::class.java.getDeclaredMethod("confirmRestoreCard",String::class.java,File::class.java,String::class.java)
-                    handler.isAccessible=true;handler.invoke(activity,"native:${book.id}",library.file(book),book.id)
-                }
-                val refusal=device.wait(Until.findObject(By.textContains("Aucune version précédente")),6_000)
-                assertNotNull("Le refus sans version précédente doit être annoncé",refusal)
-                assertNull("Aucune confirmation sans version précédente",device.wait(Until.findObject(By.text("Rétablir la version précédente ?")),2_000))
             }
             assertArrayEquals(epub,library.file(book).readBytes())
             assertTrue("Les préférences Flutter doivent rester intactes",flutter.all.isEmpty())

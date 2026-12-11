@@ -38,12 +38,12 @@ object LegacySnapshotImport {
                     name.split('/').any { it.isEmpty() || it == "." || it == ".." }
                 ) throw IOException("Chemin de sauvegarde invalide.")
             }
-            fun readCapped(cap: Long): ByteArray {
+            fun readCapped(zip: ZipInputStream, cap: Long): ByteArray {
                 val out = ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
                 var size = 0L
                 while (true) {
-                    val n = input.read(buffer)
+                    val n = zip.read(buffer)
                     if (n < 0) break
                     size += n; total += n
                     if (size > cap || total > MAX_TOTAL) throw IOException("Sauvegarde trop volumineuse.")
@@ -62,11 +62,11 @@ object LegacySnapshotImport {
                         name.endsWith("/") -> { zip.closeEntry() }
                         name == "manifest.json" -> {
                             if (manifestBytes != null) throw IOException("Entrée en double : $name")
-                            manifestBytes = readCapped(MAX_MANIFEST); zip.closeEntry()
+                            manifestBytes = readCapped(zip, MAX_MANIFEST); zip.closeEntry()
                         }
                         name == "preferences.json" -> {
                             if (prefsBytes != null) throw IOException("Entrée en double : $name")
-                            prefsBytes = readCapped(MAX_PREFS); zip.closeEntry()
+                            prefsBytes = readCapped(zip, MAX_PREFS); zip.closeEntry()
                         }
                         name.startsWith("app_flutter/") -> {
                             val rel = name.removePrefix("app_flutter/")

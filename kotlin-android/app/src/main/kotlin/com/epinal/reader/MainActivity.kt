@@ -28,6 +28,7 @@ import com.epinal.core.ReadingPositionCode
 import com.epinal.core.LegacyBook
 import com.epinal.core.LegacyLibrary
 import com.epinal.core.LegacyImportedIndex
+import com.epinal.core.LegacyCoverStore
 import com.epinal.core.ImportedLegacyEntry
 import com.epinal.core.NativeBook
 import com.epinal.core.NativeLibrary
@@ -51,6 +52,7 @@ class MainActivity :ThemedActivity() {
     private var exportLegacy=false
     private var exportText=false
     private var coverPickId:String?=null
+    private var coverPickLegacy=false
     private var automaticStatus:String?=null
     private val covers=object:LruCache<String,Bitmap>(4*1024*1024) {
         override fun sizeOf(key:String,value:Bitmap)=value.byteCount
@@ -169,10 +171,14 @@ class MainActivity :ThemedActivity() {
         if(filtered.size+legacyFiltered.size>400) list.addView(text("Affichage limité aux 400 premiers résultats ; utilisez la recherche.",14f))
         legacyFiltered.take(400).forEach { item ->
             val card=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(12));setBackgroundColor(Appearance.card(this@MainActivity))}
-            if(item.book.hasCover) {
+            val legacyTarget=File(filesDir,"legacy-import")
+            val coverState=LegacyCoverStore.state(legacyTarget,item.book.id,item.book.hasCover)
+            if(coverState!=LegacyCoverStore.CoverState.NONE) {
                 val image=ImageView(this).apply {contentDescription="Couverture de ${item.book.title}";scaleType=ImageView.ScaleType.CENTER_CROP}
                 card.addView(image,LinearLayout.LayoutParams(dp(64),dp(88)))
-                loadLegacyCover(item.book.id,image)
+                val coverFile=if(coverState==LegacyCoverStore.CoverState.OVERLAY) LegacyCoverStore.coverFile(legacyTarget,item.book.id)
+                    else File(filesDir,"legacy-snapshots/flutter-snapshot-v1/app_flutter/books/${item.book.id}.jpg")
+                loadLegacyCover(item.book.id,image,coverFile)
             }
             card.addView(text(item.book.title,17f));card.addView(text(item.book.author.ifBlank {"Auteur inconnu"},13f,Appearance.secondary(this)))
             if(item.nativeId!=null) {
@@ -185,6 +191,8 @@ class MainActivity :ThemedActivity() {
                     val copyFile=File(filesDir,"legacy-import/native-library/books/$copyId.epub")
                     card.addView(button("Transférer la position") {transferCardPosition(item.book.id,copyFile)})
                     card.addView(button("Rétablir la version précédente") {confirmRestoreCard("legacy:${item.book.id}",copyFile,copyId)})
+                    card.addView(button("Choisir une image de couverture") {chooseCover(item.book.id,true)})
+                    card.addView(button("Restaurer la couverture EPUB") {restoreLegacyCover(item.book.id,copyId)})
                 }
             } else {
                 card.addView(text(if(item.status=="pending") "CHAPITRES NON TÉLÉCHARGÉS · conservé depuis Flutter" else "Copie indisponible : ${item.status} · original conservé",13f))
@@ -193,6 +201,7 @@ class MainActivity :ThemedActivity() {
                     card.setOnClickListener {openPendingChapters(item.book)}
                     card.addView(button("Télécharger les chapitres") {confirmPendingDownload(item.book.id)})
                 }
+                card.addView(button("Choisir une image de couverture") {chooseCover(item.book.id,true)})
             }
             card.addView(button("Retirer le livre") {confirmRemoveLegacy(item.book.id)})
             list.addView(card,LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(10)})
@@ -217,12 +226,11 @@ class MainActivity :ThemedActivity() {
             list.addView(card,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
         }
     }
-    private fun loadLegacyCover(id:String,image:ImageView) {
+    private fun loadLegacyCover(id:String,image:ImageView,file:File) {
         covers.get(id)?.let {image.setImageBitmap(it);return}
         if(!Regex("^[A-Za-z0-9-]{1,128}$").matches(id)) return
         io.execute {
             try {
-                val file=File(filesDir,"legacy-snapshots/flutter-snapshot-v1/app_flutter/books/$id.jpg")
                 if(!file.isFile || file.length() !in 1..(12L*1024*1024)) return@execute
                 val bounds=BitmapFactory.Options().apply {inJustDecodeBounds=true}
                 BitmapFactory.decodeFile(file.absolutePath,bounds)
@@ -256,9 +264,10 @@ class MainActivity :ThemedActivity() {
             } catch (_:Exception) { /* a damaged cover must never prevent reading */ }
         }
     }
-    private fun chooseCover(id:String) {
+    private fun chooseCover(id:String, legacy:Boolean=false) {
         if(busy) return
         coverPickId=id
+        coverPickLegacy=legacy
         val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
         try { @Suppress("DEPRECATION") startActivityForResult(intent,PICK_COVER) }
         catch(_:Exception) {coverPickId=null;message("Sélecteur de fichiers indisponible.")}
@@ -270,6 +279,20 @@ class MainActivity :ThemedActivity() {
             val error=try {
                 val restored=library.restoreCover(id)
                 runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed){covers.remove("native:$id");renderBooks();message(if(restored) "Couverture originale restaurée." else "Aucune couverture dans ce livre.")}}
+                null
+            } catch(e:Exception) {e.message ?: "erreur"}
+            if(error!=null) runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed) message("Impossible de restaurer la couverture : $error")}
+        }
+    }
+    private fun restoreLegacyCover(id:String, copyId:String) {
+        if(busy) return
+        busy=true
+        io.execute {
+            val error=try {
+                val target=File(filesDir,"legacy-import")
+                val epub=File(target,"native-library/books/$copyId.epub")
+                val restored=LegacyCoverStore.restoreFromEpub(target,id,epub)
+                runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed){covers.remove(id);renderBooks();message(if(restored) "Couverture originale restaurée." else "Aucune couverture dans ce livre.")}}
                 null
             } catch(e:Exception) {e.message ?: "erreur"}
             if(error!=null) runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed) message("Impossible de restaurer la couverture : $error")}
@@ -505,6 +528,7 @@ class MainActivity :ThemedActivity() {
         }
         if (requestCode == PICK_COVER) {
             val id=coverPickId;coverPickId=null
+            val coverLegacy=coverPickLegacy;coverPickLegacy=false
             val coverUri=data?.data
             if(resultCode!=RESULT_OK || coverUri==null || id==null || busy) return
             busy=true
@@ -523,8 +547,14 @@ class MainActivity :ThemedActivity() {
                         }
                         out.toByteArray()
                     } ?: throw IllegalStateException("Fichier inaccessible.")
-                    library.setCover(id,processCover(bytes))
-                    runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed){covers.remove("native:$id");renderBooks();message("Couverture mise à jour.")}}
+                    val processed=processCover(bytes)
+                    if(coverLegacy) {
+                        LegacyCoverStore.set(File(filesDir,"legacy-import"),id,processed)
+                        runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed){covers.remove(id);renderBooks();message("Couverture mise à jour.")}}
+                    } else {
+                        library.setCover(id,processed)
+                        runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed){covers.remove("native:$id");renderBooks();message("Couverture mise à jour.")}}
+                    }
                     null
                 } catch(e:Exception) {e.message ?: "erreur"}
                 if(error!=null) runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed) message("Image refusée : $error")}

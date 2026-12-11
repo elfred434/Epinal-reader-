@@ -16,6 +16,7 @@ object LegacyCopyRemoval {
             ?: throw IOException("Roman Flutter introuvable.")
         val identity = "legacy:$legacyId"
         if (entry.nativeId != null) NativeLibrary(File(target, "native-library")).remove(entry.nativeId)
+        LegacyCoverStore.remove(target, legacyId)
         EditionStore(overlays).remove(identity)
         CategoryStore(categories).unassign(identity)
         LegacyRemovedIds.add(target, legacyId)

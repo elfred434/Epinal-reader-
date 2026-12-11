@@ -354,7 +354,7 @@ class MainActivity :ThemedActivity() {
             val error=try {
                 if(!file.isFile || file.length() !in 1..(100L*1024*1024)) throw IllegalStateException("Livre indisponible.")
                 val hash=ReadingPositionCode.hashFile(file)
-                val progress=prefs.getString("$key.progress",null)?.toDoubleOrNull()?.takeIf {it in 0.0..1.0} ?: 0.0
+                val progress=(prefs.getString("$key.liveProgress",null) ?: prefs.getString("$key.progress",null))?.toDoubleOrNull()?.takeIf {it in 0.0..1.0} ?: 0.0
                 val code=ReadingPositionCode(hash,cfi,progress).encode()
                 runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed) {
                     val field=EditText(this).apply {setText(code);setTextIsSelectable(true);setMinLines(3);setMaxLines(6)}
@@ -379,7 +379,7 @@ class MainActivity :ThemedActivity() {
             val error=try {
                 val code=ReadingPositionCode.decode(raw.trim()).verifyFile(file)
                 val prefs=getSharedPreferences("experimental-cfi-reader",MODE_PRIVATE)
-                if(!prefs.edit().putString("$key.cfi",code.cfi).putString("$key.progress",code.progress.toString()).commit())
+                if(!prefs.edit().putString("$key.cfi",code.cfi).putString("$key.progress",code.progress.toString()).putString("$key.liveProgress",code.progress.toString()).commit())
                     throw IllegalStateException("Enregistrement impossible ; position conservée.")
                 runOnUiThread {busy=false;if(!isFinishing&&!isDestroyed) message("Position reçue. Ouvrez le livre pour reprendre la lecture.")}
                 null

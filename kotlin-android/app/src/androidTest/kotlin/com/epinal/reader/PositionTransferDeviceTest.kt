@@ -45,7 +45,7 @@ class PositionTransferDeviceTest {
             assertArrayEquals(bytes,lib.file(book).readBytes())
         } finally {
             root.deleteRecursively()
-            if(key.isNotEmpty()) prefs.edit().remove("$key.cfi").remove("$key.progress").remove("$key.notes").remove("$key.marks").commit()
+            if(key.isNotEmpty()) prefs.edit().remove("$key.cfi").remove("$key.progress").remove("$key.liveProgress").remove("$key.notes").remove("$key.marks").commit()
         }
     }
 }

@@ -106,10 +106,11 @@ class CfiReaderActivity :ThemedActivity() {
                     // Save first, then acknowledge. A crash in between repeats the same safe restore.
                     val key="$legacyId.cfi";val progressKey="$legacyId.progress"
                     val oldCfi=prefs.getString(key,null);val oldProgress=prefs.getString(progressKey,null)
-                    if(!prefs.edit().putString(key,pending.cfi.orEmpty()).putString(progressKey,pending.progress.toString()).commit()) {
+                    if(!prefs.edit().putString(key,pending.cfi.orEmpty()).putString(progressKey,pending.progress.toString()).putString("$legacyId.liveProgress",pending.progress.toString()).commit()) {
                         val rollback=prefs.edit()
                         if(oldCfi==null) rollback.remove(key) else rollback.putString(key,oldCfi)
                         if(oldProgress==null) rollback.remove(progressKey) else rollback.putString(progressKey,oldProgress)
+                        rollback.remove("$legacyId.liveProgress")
                         rollback.commit();throw IllegalStateException("Position précédente non enregistrée.")
                     }
                     edition=editions.acknowledgeResume(editionIdentity,original,id,edition.hash)
@@ -192,7 +193,9 @@ class CfiReaderActivity :ThemedActivity() {
                             currentCfi=c
                             val p=data.optDouble("progress",Double.NaN)
                             val editor=prefs.edit().putString("$legacyId.cfi",c)
-                            if(p.isFinite() && p in 0.0..1.0) editor.putString("$legacyId.progress",p.toString())
+                            // Live reading progress for fresh transfer codes; the applied
+                            // `$legacyId.progress` stays owned by codes and restores.
+                            if(p.isFinite() && p in 0.0..1.0) editor.putString("$legacyId.liveProgress",p.toString())
                             editor.apply()
                         }
                     }
@@ -399,12 +402,13 @@ class CfiReaderActivity :ThemedActivity() {
         if(token!=transferToken || code==null) return
         val cfiKey="$legacyId.cfi";val progressKey="$legacyId.progress"
         val oldCfi=prefs.getString(cfiKey,null);val oldProgress=prefs.getString(progressKey,null)
-        val ok=prefs.edit().putString(cfiKey,code.cfi).putString(progressKey,code.progress.toString()).commit()
+        val ok=prefs.edit().putString(cfiKey,code.cfi).putString(progressKey,code.progress.toString()).putString("$legacyId.liveProgress",code.progress.toString()).commit()
         if(ok) {currentCfi=code.cfi;initialCfi=code.cfi;toast("Position appliquée.")}
         else {
             val restore=prefs.edit()
             if(oldCfi==null) restore.remove(cfiKey) else restore.putString(cfiKey,oldCfi)
             if(oldProgress==null) restore.remove(progressKey) else restore.putString(progressKey,oldProgress)
+            restore.remove("$legacyId.liveProgress")
             restore.commit();toast("Enregistrement impossible ; position précédente conservée.")
         }
         js("window.epinal.transferFinish(${JSONObject.quote(token)},$ok)")

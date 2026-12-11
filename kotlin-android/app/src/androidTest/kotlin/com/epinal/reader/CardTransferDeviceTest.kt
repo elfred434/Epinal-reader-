@@ -47,7 +47,19 @@ class CardTransferDeviceTest {
                 assertNotNull("Élément absent : $label",item);item.click()
             }
             ActivityScenario.launch<MainActivity>(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)).use {
-                click("Transférer la position");click("Créer un code")
+                // Wait for the settled card (asynchronous library rebuilds must finish first).
+                val anchor=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote("Ouvrir le lecteur CFI")+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),30_000)
+                assertNotNull("Carte du livre absente",anchor)
+                device.waitForIdle();SystemClock.sleep(1_500)
+                click("Transférer la position")
+                val created=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote("Créer un code")+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),15_000)
+                if(created==null) {
+                    val dump=File(ctx.cacheDir,"card-transfer-ui.xml")
+                    try {device.dumpWindowHierarchy(dump)} catch(_:Exception) {}
+                    val hierarchy=if(dump.isFile) dump.readText().take(6_000) else "aucun export"
+                    fail("Élément absent : Créer un code · fenêtres : $hierarchy")
+                }
+                created.click()
                 val field=device.wait(Until.findObject(By.text(Pattern.compile("^EPINAL1\\."))),15_000)
                 assertNotNull("Le code EPINAL1 doit s’afficher",field)
                 val code=field.text
@@ -72,7 +84,7 @@ class CardTransferDeviceTest {
             assertTrue("Les préférences Flutter doivent rester intactes",flutter.all.isEmpty())
         } finally {
             nativeRoot.deleteRecursively()
-            if(key.isNotEmpty()) reader.edit().remove("$key.cfi").remove("$key.progress").commit()
+            if(key.isNotEmpty()) reader.edit().remove("$key.cfi").remove("$key.progress").remove("$key.liveProgress").commit()
         }
     }
 }

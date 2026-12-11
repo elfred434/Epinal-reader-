@@ -3,7 +3,7 @@ package com.epinal.core
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
-import kotlin.test.assertArrayEquals
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -26,7 +26,7 @@ class LegacyCoverStoreTest {
             LegacyCoverStore.set(target, id, chosen)
             assertEquals(LegacyCoverStore.CoverState.OVERLAY, LegacyCoverStore.state(target, id, true))
             assertTrue(LegacyCoverStore.hasOverlay(target, id))
-            assertArrayEquals(chosen, LegacyCoverStore.coverFile(target, id).readBytes())
+            assertContentEquals(chosen, LegacyCoverStore.coverFile(target, id).readBytes())
 
             LegacyCoverStore.clear(target, id)
             assertEquals(LegacyCoverStore.CoverState.NONE, LegacyCoverStore.state(target, id, true))
@@ -37,7 +37,7 @@ class LegacyCoverStoreTest {
             assertFalse(LegacyCoverStore.markerFile(target, id).exists())
 
             // The verified snapshot is byte-identical after every operation.
-            assertArrayEquals(original, originalFile.readBytes())
+            assertContentEquals(original, originalFile.readBytes())
             assertTrue(originalFile.isFile)
         } finally { root.deleteRecursively() }
     }
@@ -47,10 +47,10 @@ class LegacyCoverStoreTest {
         val root = Files.createTempDirectory("legacy-cover-store-epub").toFile()
         try {
             val target = File(root, "legacy-import").apply { mkdirs() }
-            val withCover = File(root, "with-cover.epub").writeBytes(
-                javaClass.classLoader!!.getResourceAsStream("fixtures/with_cover.epub")!!.readBytes()
-            )
-            val withoutCover = File(root, "without-cover.epub").writeBytes(
+            val withCover = File(root, "with-cover.epub")
+            withCover.writeBytes(javaClass.classLoader!!.getResourceAsStream("fixtures/with_cover.epub")!!.readBytes())
+            val withoutCover = File(root, "without-cover.epub")
+            withoutCover.writeBytes(
                 EpubBuilder.build(
                     Novel("roman", "Sans image", "Auteur", "", 1),
                     CollectedNovel(listOf(Chapter("1", "Un")), mapOf("1" to listOf("Texte du chapitre")))

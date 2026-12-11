@@ -79,7 +79,12 @@ class LegacyOperationRecoveryTest {
             assertEquals("legacy:existing",candidate.updateIdentity)
             assertNull(candidate.pendingBookId)
             val store=NovelJobStore(root.resolve("job"))
-            val api=object:NovelSource {override fun chapters(slug:String)=chapters;override fun content(slug:String,c:Chapter):List<String>=listOf("Contenu ${c.number}")}
+            val api=object:NovelSource {
+                override fun chapters(slug:String)=chapters
+                override fun content(slug:String,chapter:Chapter):List<String> {
+                    return listOf("Contenu ${chapter.number}")
+                }
+            }
             LegacyOperationRecovery.prepare(snap,root.resolve("native-cache"),store,api)
             val job=store.read()!!
             assertTrue(job.optBoolean("refresh"))

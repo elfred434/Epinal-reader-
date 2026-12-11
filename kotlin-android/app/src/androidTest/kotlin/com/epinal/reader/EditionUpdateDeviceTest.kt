@@ -124,5 +124,46 @@ class EditionUpdateDeviceTest {
             prefs.edit().remove("$id.cfi").remove("$id.progress").remove("$id.notes").remove("$id.marks").commit()
         }
     }
+    @Test fun stagedOperationReviewAppliesUpdateAndFinalisesJob() {
+        val ctx=ApplicationProvider.getApplicationContext<Context>()
+        val root=File(ctx.filesDir,"native-library");val overlay=File(ctx.filesDir,"edition-overlays");val jobsRoot=File(ctx.filesDir,"native-operations")
+        assertFalse(root.exists());assertFalse(overlay.exists());assertFalse(jobsRoot.exists())
+        val prefs=ctx.getSharedPreferences("experimental-cfi-reader",Context.MODE_PRIVATE);var key=""
+        try {
+            val original=epub("Texte original",false);val incoming=epub("Texte corrigé",true)
+            val lib=NativeLibrary(root);val book=lib.import(original.inputStream());key="native.${book.id}"
+            val initial="epubcfi(/6/2!/4/4/1:1)"
+            assertTrue(prefs.edit().putString("$key.cfi",initial).putString("$key.progress","0.25").commit())
+            // Stage a ready refresh operation carrying this book's update identity.
+            val jobs=NovelJobStore(jobsRoot)
+            jobs.create(Novel("edition","Édition test","Auteur","",1),refresh=true,updateIdentity="native:${book.id}")
+            val run=jobs.startRun()!!
+            assertTrue(jobs.saveRun(run.first,incoming))
+            assertEquals("ready",jobs.read()!!.getString("state"))
+            val device=UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+            fun click(label:String) {
+                val item=device.wait(Until.findObject(By.text(Pattern.compile("^"+Pattern.quote(label)+"$",Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))),30000)
+                assertNotNull("Élément absent : $label",item);item.click()
+            }
+            val intent=Intent(ctx,EditionUpdateActivity::class.java).putExtra("bookId",book.id).putExtra("reviewOperation",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ActivityScenario.launch<EditionUpdateActivity>(intent).use {
+                // The staged operation starts the comparison automatically.
+                click("Examiner");click("Nouvelle");click("Appliquer");click("OK")
+                val store=EditionStore(overlay);val deadline=SystemClock.uptimeMillis()+15000
+                while(SystemClock.uptimeMillis()<deadline && store.current("native:${book.id}",lib.file(book),book.id).hash==book.id) SystemClock.sleep(100)
+                val active=store.current("native:${book.id}",lib.file(book),book.id)
+                assertNotEquals(book.id,active.hash);assertTrue(active.hasPrevious)
+                assertTrue(EpubArchive(active.file).resource("OEBPS/chapter-1.xhtml").toString(Charsets.UTF_8).contains("Texte corrigé"))
+                // Applying finalises the operation: no job or staged result remains.
+                assertNull(jobs.read());assertFalse(jobs.resultFile.exists())
+                assertEquals(initial,prefs.getString("$key.cfi",null))
+                assertEquals("0.25",prefs.getString("$key.progress",null))
+            }
+            assertArrayEquals(original,lib.file(book).readBytes())
+        } finally {
+            root.deleteRecursively();overlay.deleteRecursively();jobsRoot.deleteRecursively()
+            if(key.isNotEmpty()) prefs.edit().remove("$key.cfi").remove("$key.progress").remove("$key.notes").remove("$key.marks").commit()
+        }
+    }
 
 }

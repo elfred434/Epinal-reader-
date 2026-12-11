@@ -81,6 +81,24 @@ class NovelCoreTest {
             assertEquals(listOf("Texte conservé"),cache.read("roman",one[0]))
         } finally {root.deleteRecursively()}
     }
+    @Test fun `temporary outages degraded answers and oversized payloads follow the service contract`() {
+        val chaptersJson = """[{"chapterNumber":1,"title":"Un"}]"""
+        // Real network shapes: 408/5xx surface as bounded temporary failures the downloader retries.
+        assertFailsWith<TemporaryNetworkException> { NovelApi(HttpTransport { _, _ -> response(408) }).chapters("roman") }
+        assertFailsWith<TemporaryNetworkException> { NovelApi(HttpTransport { _, _ -> response(503) }).chapters("roman") }
+        // Fresh reads never accept degraded or partial service answers.
+        val degraded = NovelApi(HttpTransport { _, _ -> response(200, chaptersJson, mapOf("x-nr-degraded" to "1")) })
+        assertFailsWith<TemporaryNetworkException> { degraded.chapters("roman") }
+        val partial = NovelApi(HttpTransport { _, _ -> response(200, chaptersJson, mapOf("x-nr-partial" to "1")) })
+        assertFailsWith<TemporaryNetworkException> { partial.chapters("roman") }
+        // Non-JSON bodies are refused even with HTTP 200.
+        val html = NovelApi(HttpTransport { _, _ -> ApiResponse(200, "text/html", emptyMap(), "<html></html>".toByteArray()) })
+        assertFailsWith<InvalidNovelException> { html.chapters("roman") }
+        // The 8 MiB response cap fails closed before parsing.
+        val huge = buildString { append('['); repeat(4 * 1024 * 1024) { append("1,") }; append("1]") }
+        val oversize = NovelApi(HttpTransport { _, _ -> response(200, huge) })
+        assertFailsWith<InvalidNovelException> { oversize.chapters("roman") }
+    }
     @Test fun `browse transmits validated filters`() {
         var seen=emptyMap<String,String>()
         val api=NovelApi(HttpTransport {path,query -> assertEquals("/api/novels",path);seen=query;response(200,"""{"novels":[],"hasMore":false}""")})

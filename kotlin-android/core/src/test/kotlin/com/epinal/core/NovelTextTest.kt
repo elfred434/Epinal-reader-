@@ -18,6 +18,18 @@ class NovelTextTest {
             assertNull(NovelText.chapter(file,"1.3"));assertContentEquals(bytes,file.readBytes())
         } finally {dir.deleteRecursively()}
     }
+    @Test fun duplicateChapterNumbersAreRefusedLikeTheFlutterExporter() {
+        val dir=Files.createTempDirectory("novel-text-duplicate").toFile()
+        try {
+            val file=dir.resolve("dup.epub")
+            val chapters=listOf(Chapter("1","Un"),Chapter("1.0","Doublon"))
+            val bytes=EpubBuilder.build(Novel("roman","Titre","Auteur","",2),CollectedNovel(chapters,mapOf("1" to listOf("Texte."), "1.0" to listOf("Autre texte."))))
+            file.writeBytes(bytes)
+            assertFailsWith<java.io.IOException> {NovelText.export(file)}
+            assertFailsWith<java.io.IOException> {NovelText.chapters(file)}
+            assertContentEquals(bytes,file.readBytes())
+        } finally {dir.deleteRecursively()}
+    }
     @Test fun rejectsInvalidBooksAndPaths() {
         val dir=Files.createTempDirectory("novel-text-invalid").toFile()
         try {

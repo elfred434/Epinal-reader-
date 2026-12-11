@@ -35,11 +35,11 @@
 | `book_update.dart` | comparaison d’éditions, conflits, construction d’édition mise à jour | moteur Kotlin conservateur et éditions immuables avec restauration ; intégration Android et cas réels à valider |
 | `book_update_review.dart` | revue et confirmation des conflits | revue Kotlin explicite ressource par ressource ; tests de bout en bout et parité à valider |
 | `novel_online.dart` | API, validation, HTML sûr, génération EPUB, cache, limite de débit, retries et concurrence | client, EPUB, cache et téléchargement partiels ; tester équivalence réelle et cas limites |
-| `novel_online_page.dart` | catalogue/recherche/filtres, favoris, détails, lecture de chapitre, historique, sauvegardes, livres en attente | catalogue avec filtres, catégories, chapitres et historique en Kotlin ; cache de lecture et parité à poursuivre |
+| `novel_online_page.dart` | catalogue/recherche/filtres, favoris, détails, lecture de chapitre, historique, sauvegardes, livres en attente | catalogue, chapitres et historique en Kotlin ; cache de lecture `OnlineReadingCache` avec repli hors ligne, manifeste sha256 invalidé par refresh/liste |
 | `novel_progress.dart` | chapitres lus, catégories/favoris, liste sauvegardée, historique, export/import de métadonnées | surcouche Kotlin amorcée depuis Flutter pour catégories, lectures, liste et historique ; export/import JSON avec fusion et validation à tester |
-| `novel_text_export.dart` | export texte et lecture de chapitre local | conversion TXT et lecture de chapitre local ; repli hors ligne depuis les copies Flutter associées au roman ; autres cas à valider |
-| `background_download.dart` | journal de tâche, exécution en arrière-plan, notification, cache, reprise et résultat | service Kotlin avec reprise, annulation et préparation des mises à jour de romans Flutter liés ; cas réels et parité à vérifier |
-| `operation_page.dart` | suivi, reprise, annulation, finalisation, confirmation d’édition | suivi, reprise, annulation avec cache conservé, finalisation, revue des mises à jour téléchargées et retrait d’un résultat prêt ; autres cas à vérifier |
+| `novel_text_export.dart` | export texte et lecture de chapitre local | conversion TXT et lecture de chapitre local ; repli hors ligne ; cas validés : ordre décimal, chapitres manquants, chemins hostiles, EPUB invalide, doublons de numéros refusés, plafonds 50 Mo/4900 entrées/80 Mo de texte |
+| `background_download.dart` | journal de tâche, exécution en arrière-plan, notification, cache, reprise et résultat | service Kotlin avec reprise, annulation et préparation des mises à jour de romans Flutter liés ; contrat réseau réel testé : 408/5xx temporaires, `x-nr-degraded`/`x-nr-partial` refusés en lecture fraîche, type non-JSON refusé, plafond 8 Mo |
+| `operation_page.dart` | suivi, reprise, annulation, finalisation, confirmation d’édition | suivi, reprise, annulation avec cache conservé, finalisation, retrait d’un résultat prêt ; revue pilotée par opération testée de bout en bout (comparaison, choix, application, finalisation du travail) |
 | `update.dart` | canal test/stable, contrôle versions, URL et SHA-256, téléchargement et installation | canal test en Kotlin : sélection, téléchargement borné, SHA-256, contrôle du package, version et certificat, installation soumise à Android ; tests d’installation réels et canal stable restent à valider |
 
 ## Données persistantes et invariants
@@ -52,7 +52,7 @@ Flutter Android utilise `FlutterSharedPreferences` avec préfixe natif `flutter.
 - `flutter.categories.v1`, `flutter.library.grid`, `flutter.library.lastOpened`, `flutter.reader.font`, `flutter.reader.theme`, `flutter.reader.mode`, `flutter.app.appearance`, autres paramètres et clés inconnues : préserver types et valeurs.
 - `flutter.novelreader.book.<slug>`, `flutter.novelreader.read.<slug>`, `flutter.novelreader.category.<slug>`, `flutter.novelreader.saved.v1`, `flutter.novelreader.history.v1` : préserver liens, catégories, lectures, favoris et historique.
 - `app_flutter/novel-downloads/<slug>/manifest.json` et chapitres JSON ; `novel-reading-cache/` distinct ; `novel-operations/status.json` et `result.epub`. Garder les caches et résultats même si incomplets, différents ou illisibles ; ne pas supprimer/recommencer automatiquement.
-- Préférences et répertoires inconnus : copier sans interprétation, ne pas les éliminer. Un export ZIP externe de la copie vérifiée est proposé ; conserver le fichier en lieu privé. La restauration intégrée du ZIP n’est pas encore disponible.
+- Préférences et répertoires inconnus : copier sans interprétation, ne pas les éliminer. Un export ZIP externe de la copie vérifiée est proposé ; conserver le fichier en lieu privé. La restauration intégrée du ZIP est disponible (`LegacySnapshotImport`) avec étageage, vérification `LegacySnapshot.verify`, plafonds d’entrée et refus de l’écrasement.
 
 ## Tests nécessaires avant livraison de test
 
@@ -61,6 +61,19 @@ Flutter Android utilise `FlutterSharedPreferences` avec préfixe natif `flutter.
 3. Installer une vraie version test Flutter signée, créer une bibliothèque représentative et des opérations, puis installer l’APK Kotlin signé **par-dessus**. Vérifier chemins, données, lecture, téléchargements, notifications et reprise, sans désinstallation. Essayer plusieurs versions Android et un téléphone physique.
 4. Contrôler `applicationId` `com.epinal.reader.romanstest`, certificat SHA-256 `ad9d5393558f86eff35202c52a65d21aab2eaf95c6a353fd60e18fef665395a1`, `versionCode` supérieur et signature APK ; puis tester le mécanisme de mise à jour Kotlin. Respecter le tag et l’actif attendus par l’updater Flutter. Ne jamais divulguer la clé.
 5. Publier uniquement sur le canal test lorsque les points précédents sont satisfaits. Ne pas pousser le prototype incomplet sur `main` ni déclencher la publication stable.
+
+## Audit d’isolement du bundle EPUB.js/JSZip (item 16)
+
+Vérifié sur `reecriture-kotlin` :
+
+- **Origine unique** : le lecteur charge `https://reader.epinal.invalid/reader/index.html` (`CfiReaderActivity` ligne 166). Aucune autre origine n’est autorisée : `shouldOverrideUrlLoading` rejette toute navigation hors hôte fictif, hors HTTPS, avec port, userinfo, ou toute méthode autre que GET (lignes 541-544).
+- **Interception blanchie** : `shouldInterceptRequest` (lignes 545-573) ne sert que `reader/{epub.js,jszip.min.js}` depuis le bundle Gradle (`assets.srcDir third_party/flutter_epub_viewer/lib/assets/webpage/bundle`), `reader/{index.html,reader.css,reader.js}` depuis `assets/cfi-reader/`, et `book/*` depuis l’EPUB ouvert ; tout autre chemin, requête, query ou erreur renvoie 403 sans contenu.
+- **CSP par ressource** : les pages du livre reçoivent `script-src 'none'; connect-src 'none'; frame-src 'none'` et tout fichier `book/*.js` est bloqué quelle que soit son extension MIME ; le lecteur lui-même est `script-src 'self'; connect-src 'self'` (self = origine fictive = local uniquement), plus `X-Content-Type-Options: nosniff` et `Cache-Control: no-store`.
+- **Réglages WebView** (`CfiReaderActivity` lignes 153-157) : `allowFileAccess=false`, `allowContentAccess=false`, `domStorageEnabled=false`, `javaScriptCanOpenWindowsAutomatically=false`, fenêtres multiples désactivées, `LOAD_NO_CACHE`, `MIXED_CONTENT_NEVER_ALLOW`.
+- **Sandbox des chapitres** : les iframes EPUB.js sont sans scripts (`allowScriptedContent=false`), asserté par `tests/cfi_reader_test.js` ; `usesCleartextTraffic="false"` au manifeste.
+- **Licences embarquées** : `EPUBJS_LICENSE.txt`, `JSZIP_LICENSE.txt`, `PAKO_LICENSE.txt`, `FLUTTER_EPUB_VIEWER_LICENSE.txt` dans `assets/cfi-reader/`.
+
+Écart restant : aucun test instrumenté ne force encore une requête hors origine pour observer le 403 sur appareil (le blocage est en code et le parcours réel est couvert par le test JS du lecteur).
 
 ## Derniers essais connus
 

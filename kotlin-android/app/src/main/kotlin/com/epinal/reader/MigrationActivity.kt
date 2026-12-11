@@ -13,6 +13,7 @@ import com.epinal.core.LegacyOperationRecovery
 import com.epinal.core.NovelApi
 import com.epinal.core.NovelJobStore
 import com.epinal.core.LegacySnapshotExport
+import com.epinal.core.LegacySnapshotImport
 import com.epinal.core.LegacySnapshot
 import com.epinal.core.TypedPreferences
 import java.io.File
@@ -27,7 +28,9 @@ class MigrationActivity :ThemedActivity() {
     private lateinit var importButton:Button
     private lateinit var recoverButton:Button
     private lateinit var exportButton:Button
+    private lateinit var restoreButton:Button
     private val exportRequest=7314
+    private val restoreRequest=7315
     private var busy=false
     private val snapshotParent by lazy { File(filesDir,"legacy-snapshots") }
     private val snapshot by lazy { File(snapshotParent,"flutter-snapshot-v1") }
@@ -44,13 +47,14 @@ class MigrationActivity :ThemedActivity() {
         backup=button("Créer une copie de sécurité") { confirmSnapshot() };root.addView(backup)
         inspect=button("Vérifier la copie") { inspectSnapshot() };root.addView(inspect)
         exportButton=button("Exporter la copie de sécurité") { exportSnapshot() };root.addView(exportButton)
+        restoreButton=button("Restaurer une sauvegarde") { confirmRestore() };root.addView(restoreButton)
         importButton=button("Importer des copies EPUB") { confirmImport() };root.addView(importButton)
         root.addView(button("Voir les copies importées") { startActivity(Intent(this,ImportedLegacyActivity::class.java)) })
         recoverButton=button("Préparer l’opération Flutter") { confirmOperationRecovery() };root.addView(recoverButton)
         root.addView(button("Voir les opérations Kotlin") { startActivity(Intent(this,OperationsActivity::class.java)) })
         setContentView(android.widget.ScrollView(this).apply { addView(root) })
     }
-    private fun enable(value:Boolean) { backup.isEnabled=value;inspect.isEnabled=value;importButton.isEnabled=value;recoverButton.isEnabled=value;exportButton.isEnabled=value }
+    private fun enable(value:Boolean) { backup.isEnabled=value;inspect.isEnabled=value;importButton.isEnabled=value;recoverButton.isEnabled=value;exportButton.isEnabled=value;restoreButton.isEnabled=value }
     private fun execute(label:String, action:()->String) {
         if (busy) return
         busy=true;enable(false);status.text=label
@@ -87,10 +91,31 @@ class MigrationActivity :ThemedActivity() {
                 catch(e:Exception) {status.text="Impossible d’ouvrir le sélecteur : ${e.message}"}
             }.show()
     }
+    private fun confirmRestore() {
+        if(busy) return
+        AlertDialog.Builder(this).setTitle("Restaurer une sauvegarde ?")
+            .setMessage("Le ZIP choisi sera intégralement vérifié avant d’être restauré comme copie de sécurité. Si une copie existe déjà, elle ne sera pas écrasée. Aucune donnée existante n’est modifiée pendant la vérification.")
+            .setNegativeButton("Annuler",null).setPositiveButton("Choisir le fichier") {_,_->
+                val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    .putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("application/zip","application/octet-stream"))
+                try { @Suppress("DEPRECATION") startActivityForResult(intent,restoreRequest) }
+                catch(e:Exception) {status.text="Impossible d’ouvrir le sélecteur : ${e.message}"}
+            }.show()
+    }
     @Deprecated("Android activity result")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
-        if(requestCode!=exportRequest || resultCode!=RESULT_OK) return
+        if(resultCode!=RESULT_OK) return
+        if(requestCode==restoreRequest) {
+            val uri=data?.data ?: return
+            execute("Restauration et vérification de la sauvegarde…") {
+                val input=contentResolver.openInputStream(uri) ?: throw IllegalStateException("Fichier inaccessible")
+                LegacySnapshotImport.restore(input,snapshotParent)
+                "Sauvegarde restaurée et vérifiée. Les originaux et les données existantes sont inchangés ; une copie déjà présente n’est jamais écrasée."
+            }
+            return
+        }
+        if(requestCode!=exportRequest) return
         val uri=data?.data ?: return
         execute("Vérification et export de la copie…") {
             LegacySnapshot.verify(snapshot)

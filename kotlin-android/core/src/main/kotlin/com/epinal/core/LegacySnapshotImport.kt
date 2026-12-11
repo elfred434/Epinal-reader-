@@ -99,9 +99,11 @@ object LegacySnapshotImport {
                     }
                 }
             }
-            val manifest = JSONObject(String(manifestBytes ?: throw IOException("Manifeste absent."), Charsets.UTF_8))
+            val rawManifest = manifestBytes ?: throw IOException("Manifeste absent.")
+            val manifest = JSONObject(String(rawManifest, Charsets.UTF_8))
             val files = manifest.getJSONArray("files")
             if (files.length() != staged.size) throw IOException("Sauvegarde incomplète ou surabondante.")
+            File(stage, "manifest.json").writeBytes(rawManifest)
             val prefsFile = File(stage, "preferences.json")
             FileOutputStream(prefsFile).use { it.write(prefsBytes ?: throw IOException("Préférences absentes.")) }
             // Full structural + hash validation of the staged tree before activation.

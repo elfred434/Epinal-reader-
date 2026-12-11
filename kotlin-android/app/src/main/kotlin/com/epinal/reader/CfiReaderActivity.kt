@@ -140,9 +140,9 @@ class CfiReaderActivity :ThemedActivity() {
         val header=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
         header.addView(button("←") {finish()});header.addView(button("Sommaire") {js("window.epinal.toc()")})
         header.addView(button("Notes") {showNotes()});header.addView(button("Signet") {bookmark()})
-        header.addView(button("Outils") {readerActions()})
         root.addView(header)
         val utilities=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
+        utilities.addView(button("Outils") {readerActions()},LinearLayout.LayoutParams(0,dp(50),1f))
         utilities.addView(button("Transférer la position") {transferMenu()},LinearLayout.LayoutParams(0,dp(50),1f))
         utilities.addView(button("Options de lecture") {readerOptions()},LinearLayout.LayoutParams(0,dp(50),1f))
         utilities.addView(button("Rechercher") {searchBook()},LinearLayout.LayoutParams(0,dp(50),1f))

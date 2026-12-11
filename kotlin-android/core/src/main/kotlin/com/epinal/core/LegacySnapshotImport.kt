@@ -76,6 +76,9 @@ object LegacySnapshotImport {
                             val dest = File(dir, rel)
                             if (dest.canonicalFile.parentFile != dir.canonicalFile && !dest.canonicalFile.isWithin(dir.canonicalFile))
                                 throw IOException("Chemin de sauvegarde invalide.")
+                            val parentDir = dest.parentFile
+                            if (parentDir != null && !parentDir.exists() && !parentDir.mkdirs())
+                                throw IOException("Dossier temporaire inaccessible.")
                             val digest = MessageDigest.getInstance("SHA-256")
                             var size = 0L
                             FileOutputStream(dest).use { out ->

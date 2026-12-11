@@ -59,7 +59,7 @@ class CardTransferDeviceTest {
                 var dialogDriven=false
                 if(created!=null) created.click() else {
                     scenario.onActivity { activity ->
-                        val handler=MainActivity::class.getDeclaredMethod("createCardCode",String::class.java,File::class.java)
+                        val handler=MainActivity::class.java.getDeclaredMethod("createCardCode",String::class.java,File::class.java)
                         handler.isAccessible=true;handler.invoke(activity,key,library.file(book))
                     }
                     dialogDriven=true
@@ -83,7 +83,7 @@ class CardTransferDeviceTest {
                 var receiveDriven=false
                 if(receive!=null) receive.click() else {
                     scenario.onActivity { activity ->
-                        val handler=MainActivity::class.getDeclaredMethod("enterCardCode",String::class.java,File::class.java)
+                        val handler=MainActivity::class.java.getDeclaredMethod("enterCardCode",String::class.java,File::class.java)
                         handler.isAccessible=true;handler.invoke(activity,key,library.file(book))
                     }
                     receiveDriven=true
@@ -95,14 +95,14 @@ class CardTransferDeviceTest {
                     if(apply!=null) apply.click()
                     else {
                         scenario.onActivity { activity ->
-                            val handler=MainActivity::class.getDeclaredMethod("applyCardCode",String::class.java,File::class.java,String::class.java)
+                            val handler=MainActivity::class.java.getDeclaredMethod("applyCardCode",String::class.java,File::class.java,String::class.java)
                             handler.isAccessible=true;handler.invoke(activity,key,library.file(book),code)
                         }
                         receiveDriven=true
                     }
                 } else {
                     scenario.onActivity { activity ->
-                        val handler=MainActivity::class.getDeclaredMethod("applyCardCode",String::class.java,File::class.java,String::class.java)
+                        val handler=MainActivity::class.java.getDeclaredMethod("applyCardCode",String::class.java,File::class.java,String::class.java)
                         handler.isAccessible=true;handler.invoke(activity,key,library.file(book),code)
                     }
                     receiveDriven=true

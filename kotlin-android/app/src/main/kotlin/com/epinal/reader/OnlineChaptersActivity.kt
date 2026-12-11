@@ -15,6 +15,7 @@ import com.epinal.core.Novel
 import com.epinal.core.NovelApi
 import com.epinal.core.NovelProgressStore
 import com.epinal.core.NovelText
+import com.epinal.core.OnlineReadingCache
 import com.epinal.core.ReadingPositionCode
 import java.io.File
 import java.util.concurrent.Executors
@@ -128,13 +129,23 @@ class OnlineChaptersActivity:ThemedActivity() {
     private fun showChapter(chapter:Chapter) {
         val current=++serial;header {loadChapters()};val status=TextView(this).apply {text="Chargement : ${chapter.title}…"};root.addView(status)
         io.execute {
+            val cache=OnlineReadingCache(File(filesDir,"novel-reading-cache"))
             try {
-                var local=false
-                val paragraphs=try {api.content(book.slug,chapter)} catch(network:Exception) {
-                    val edition=localEdition() ?: throw network
-                    val found=NovelText.chapter(edition.first,chapter.number) ?: throw network
-                    if(ReadingPositionCode.hashFile(edition.first)!=edition.second) throw IllegalStateException("Copie locale modifiée.")
-                    local=true;found
+                var local=false;var offline=false
+                val paragraphs=try {
+                    val items=api.content(book.slug,chapter)
+                    if(items.isEmpty()) throw IllegalStateException("Ce chapitre est vide pour le moment.")
+                    // Like Flutter: a fresh, non-empty answer refreshes the device cache.
+                    try {cache.prepare(book.slug,chapters,false);cache.save(book.slug,chapter.number,items)} catch(_:Exception) { /* cache never blocks reading */ }
+                    items
+                } catch(first:Exception) {
+                    val cached=try {cache.read(book.slug,chapter.number)} catch(_:Exception) {null}
+                    if(cached.isNullOrEmpty()) {
+                        val edition=localEdition() ?: throw first
+                        val found=NovelText.chapter(edition.first,chapter.number) ?: throw first
+                        if(ReadingPositionCode.hashFile(edition.first)!=edition.second) throw IllegalStateException("Copie locale modifiée.")
+                        local=true;found
+                    } else {offline=true;cached}
                 }
                 var count=0
                 val text=paragraphs.joinToString("\n\n") {html ->
@@ -148,6 +159,7 @@ class OnlineChaptersActivity:ThemedActivity() {
                 runOnUiThread {
                     if(current!=serial || isFinishing || isDestroyed) return@runOnUiThread
                     header {loadChapters()};root.addView(TextView(this).apply {this.text=chapter.title;textSize=20f})
+                    if(offline) root.addView(TextView(this).apply {this.text="Chapitre lu depuis le cache de cet appareil.";textSize=14f;setPadding(0,dp(6),0,0)})
                     if(saveError!=null) root.addView(TextView(this).apply {this.text="Progression non enregistrée : $saveError"})
                     val body=TextView(this).apply {this.text=text;textSize=18f;setPadding(0,dp(12),0,dp(20));setTextIsSelectable(true)}
                     root.addView(ScrollView(this).apply {addView(body)},LinearLayout.LayoutParams(-1,0,1f))

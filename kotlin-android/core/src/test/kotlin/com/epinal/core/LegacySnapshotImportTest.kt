@@ -22,7 +22,11 @@ class LegacySnapshotImportTest {
         val root = Files.createTempDirectory("epinal-import-roundtrip").toFile()
         try {
             val (snapshot, zip) = exportOf(root)
-            val restored = LegacySnapshotImport.restore(zip.inputStream(), root.resolve("fresh"))
+            val restored = try {
+                LegacySnapshotImport.restore(zip.inputStream(), root.resolve("fresh"))
+            } catch (e: Throwable) {
+                throw AssertionError("restore refused: ${e.javaClass.name}: ${e.message}", e)
+            }
             LegacySnapshot.verify(restored)
             assertEquals(
                 snapshot.resolve("preferences.json").readText(),

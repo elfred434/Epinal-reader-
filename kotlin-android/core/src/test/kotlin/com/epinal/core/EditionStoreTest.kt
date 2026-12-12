@@ -82,7 +82,7 @@ class EditionStoreTest {
             val incomings=(1..3).map{i->dir.resolve("incoming$i.epub").also{it.writeBytes(book("Édition $i",true))}}
             val hashes=bases.map{ReadingPositionCode.hashFile(it)}
             val reviews=(0..2).map{i->EditionUpdates.compare(bases[i],incomings[i])}
-            val choices=reviews.map{r->r.conflicts.associate{it.path to true}}
+            val choices=reviews.map{r->r.conflicts.associate{it.path to false}}
             val gate=CyclicBarrier(3)
             val pool=Executors.newFixedThreadPool(3)
             try {

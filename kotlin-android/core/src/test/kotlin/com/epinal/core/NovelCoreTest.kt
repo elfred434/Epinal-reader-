@@ -1,6 +1,8 @@
 package com.epinal.core
 
 import org.junit.Test
+import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -107,6 +109,32 @@ class NovelCoreTest {
         assertFailsWith<InvalidNovelException> {api.browse(genre="../attaque")}
         assertFailsWith<InvalidNovelException> {api.browse(status="unknown")}
         assertFailsWith<InvalidNovelException> {api.browse(sort="asc")}
+    }
+
+    @Test
+    fun `unwritable cache directory fails without corrupting stored chapters`() {
+        val root = Files.createTempDirectory("epinal-cache-unwritable").toFile()
+        val cache = DownloadCache(root)
+        val chapters = listOf(Chapter("1", "Premier"), Chapter("2", "Deuxième"))
+        try {
+            cache.prepare("roman", chapters, false)
+            cache.save("roman", chapters[0], listOf("Texte conservé"))
+            val slugDir = File(root, "roman")
+            assertTrue(slugDir.setWritable(false, false))
+            try {
+                assertFailsWith<IOException> { cache.save("roman", chapters[1], listOf("Texte nouveau")) }
+            } finally { assertTrue(slugDir.setWritable(true, false)) }
+            // Stored chapters and the manifest survive the failed write untouched.
+            assertEquals(listOf("Texte conservé"), cache.read("roman", chapters[0]))
+            // Once the directory is writable again, the write succeeds.
+            cache.save("roman", chapters[1], listOf("Texte nouveau"))
+            assertEquals(listOf("Texte nouveau"), cache.read("roman", chapters[1]))
+            // A brand-new slug under a read-only root is refused outright.
+            assertTrue(root.setWritable(false, false))
+            try {
+                assertFailsWith<IOException> { cache.prepare("autre", chapters, false) }
+            } finally { assertTrue(root.setWritable(true, false)) }
+        } finally { root.setWritable(true, true); root.deleteRecursively() }
     }
 
 }

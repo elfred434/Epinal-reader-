@@ -140,4 +140,22 @@ class NovelJobStoreTest {
             assertEquals("ready",store.read()!!.getString("state"))
         } finally { root.deleteRecursively() }
     }
+    @Test
+    fun `interrupted running operation is taken over without an explicit retry`() {
+        val root = Files.createTempDirectory("epinal-kotlin-takeover").toFile()
+        try {
+            val store = NovelJobStore(root)
+            store.create(Novel("roman", "Titre", "", "", 1))
+            // First worker claims the operation and dies mid-run (state stays "running").
+            val (deadToken, _) = store.startRun()!!
+            // A fresh worker starts again directly: the interrupted claim is granted anew…
+            val resumed = NovelJobStore(root)
+            val (token, _) = resumed.startRun()!!
+            assertNotEquals(deadToken, token)
+            // …but the dead worker can no longer write its stale result.
+            assertFalse(resumed.saveRun(deadToken, byteArrayOf(1)))
+            assertTrue(resumed.saveRun(token, byteArrayOf(2, 3)))
+            assertEquals("ready", resumed.read()!!.getString("state"))
+        } finally { root.deleteRecursively() }
+    }
 }

@@ -105,4 +105,76 @@ class LegacySnapshotImportTest {
             assertTrue(root.resolve("target").listFiles().isNullOrEmpty())
         } finally { root.deleteRecursively() }
     }
+    @Test
+    fun `truncated export fails closed without activating anything`() {
+        val root = Files.createTempDirectory("epinal-import-truncated").toFile()
+        try {
+            val (_, zip) = exportOf(root)
+            val cut = zip.copyOfRange(0, zip.size * 6 / 10)
+            // Whatever the zip layer reports (ZipException, EOF, short manifest…), it must fail closed.
+            val failure = runCatching { LegacySnapshotImport.restore(cut.inputStream(), root.resolve("target")) }
+            assertTrue(failure.isFailure)
+            assertFalse(root.resolve("target/flutter-snapshot-v1").exists())
+            assertTrue(root.resolve("target").listFiles().isNullOrEmpty())
+        } finally { root.deleteRecursively() }
+    }
+    @Test
+    fun `stale staging folder does not block a later restore`() {
+        val root = Files.createTempDirectory("epinal-import-stale").toFile()
+        try {
+            val (_, zip) = exportOf(root)
+            val parent = root.resolve("target"); assertTrue(parent.mkdirs())
+            val stale = parent.resolve(".flutter-snapshot-import-dead.tmp")
+            assertTrue(stale.mkdirs()); stale.resolve("partial.epub").writeBytes(byteArrayOf(9, 9))
+            val restored = LegacySnapshotImport.restore(zip.inputStream(), parent)
+            LegacySnapshot.verify(restored)
+            // The interrupted run's folder is left alone; only the verified snapshot is activated.
+            assertTrue(stale.resolve("partial.epub").exists())
+        } finally { root.deleteRecursively() }
+    }
+    @Test
+    fun `unwritable destination refuses before creating anything`() {
+        val root = Files.createTempDirectory("epinal-import-locked").toFile()
+        try {
+            val (_, zip) = exportOf(root)
+            val parent = root.resolve("locked"); assertTrue(parent.mkdirs())
+            assertTrue(parent.setWritable(false, false))
+            try {
+                assertFailsWith<IOException> { LegacySnapshotImport.restore(zip.inputStream(), parent) }
+                assertFalse(parent.resolve("flutter-snapshot-v1").exists())
+                assertTrue(parent.listFiles().isNullOrEmpty())
+            } finally { assertTrue(parent.setWritable(true, false)) }
+        } finally { root.deleteRecursively() }
+    }
+    @Test
+    fun `oversized preferences entry is refused by the cap`() {
+        val root = Files.createTempDirectory("epinal-import-oversize").toFile()
+        try {
+            val huge = ByteArray(41 * 1024 * 1024)
+            val zip = ByteArrayOutputStream()
+            ZipOutputStream(zip).use { out ->
+                out.putNextEntry(ZipEntry("manifest.json")); out.write("{}".toByteArray()); out.closeEntry()
+                out.putNextEntry(ZipEntry("preferences.json")); out.write(huge); out.closeEntry()
+            }
+            assertFailsWith<IOException> { LegacySnapshotImport.restore(zip.toByteArray().inputStream(), root.resolve("target")) }
+            assertFalse(root.resolve("target/flutter-snapshot-v1").exists())
+        } finally { root.deleteRecursively() }
+    }
+    @Test
+    fun `duplicate backup entries are refused before activation`() {
+        val root = Files.createTempDirectory("epinal-import-duplicate").toFile()
+        try {
+            val zip = ByteArrayOutputStream()
+            ZipOutputStream(zip).use { out ->
+                fun entry(name: String, data: ByteArray) { out.putNextEntry(ZipEntry(name)); out.write(data); out.closeEntry() }
+                entry("manifest.json", """{"version":1,"files":[],"preferencesSha256":"x"}""".toByteArray())
+                entry("preferences.json", "{}".toByteArray())
+                entry("app_flutter/books/a.epub", byteArrayOf(1, 2))
+                entry("app_flutter/books/a.epub", byteArrayOf(3, 4))
+            }
+            assertFailsWith<IOException> { LegacySnapshotImport.restore(zip.toByteArray().inputStream(), root.resolve("target")) }
+            assertFalse(root.resolve("target/flutter-snapshot-v1").exists())
+            assertTrue(root.resolve("target").listFiles().isNullOrEmpty())
+        } finally { root.deleteRecursively() }
+    }
 }

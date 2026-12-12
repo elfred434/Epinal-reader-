@@ -103,14 +103,14 @@ class PerformanceDeviceTest {
                     device.swipe(width * 25 / 100, height * 55 / 100, width * 75 / 100, height * 55 / 100, 40)
                     var after = before
                     var mechanism = "swipe"
-                    var deadline = SystemClock.uptimeMillis() + 3000
+                    var deadline = SystemClock.uptimeMillis() + 1200
                     while (SystemClock.uptimeMillis() < deadline && after == before) {
                         SystemClock.sleep(150)
                         after = position()
                     }
                     if (after == before) {
                         mechanism = "js:" + jsNext()
-                        deadline = SystemClock.uptimeMillis() + 5000
+                        deadline = SystemClock.uptimeMillis() + 6500
                         while (SystemClock.uptimeMillis() < deadline && after == before) {
                             SystemClock.sleep(150)
                             after = position()

@@ -2,6 +2,10 @@ package com.epinal.core
 
 import org.junit.Test
 import java.nio.file.Files
+import java.util.concurrent.Callable
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.*
 
 class EditionStoreTest {
@@ -67,6 +71,34 @@ class EditionStoreTest {
             assertEquals(0,store.remove(id2))
             assertContentEquals(book("Avant",false),base.readBytes())
             assertEquals(hash,store.current(id1,base,hash).hash)
+        } finally {dir.deleteRecursively()}
+    }
+    @Test fun `concurrent applies keep every edition isolated`() {
+        val dir=Files.createTempDirectory("epinal-edition-concurrent").toFile()
+        try {
+            val store=EditionStore(dir.resolve("overlay"))
+            val ids=(1..3).map{"native:book$it"}
+            val bases=(1..3).map{i->dir.resolve("base$i.epub").also{it.writeBytes(book("Base $i",false))}}
+            val incomings=(1..3).map{i->dir.resolve("incoming$i.epub").also{it.writeBytes(book("Édition $i",true))}}
+            val hashes=bases.map{ReadingPositionCode.hashFile(it)}
+            val reviews=(0..2).map{i->EditionUpdates.compare(bases[i],incomings[i])}
+            val choices=reviews.map{r->r.conflicts.associate{it.path to true}}
+            val gate=CyclicBarrier(3)
+            val pool=Executors.newFixedThreadPool(3)
+            try {
+                val futures=(0..2).map{i->pool.submit(Callable {
+                    gate.await(10,TimeUnit.SECONDS)
+                    store.apply(ids[i],bases[i],hashes[i],incomings[i],reviews[i],choices[i],EditionResume(null,0.0))
+                })}
+                val views=futures.map{it.get(30,TimeUnit.SECONDS)}
+                (0..2).forEach{i->
+                    val current=store.current(ids[i],bases[i],hashes[i])
+                    assertNotEquals(hashes[i],current.hash)
+                    assertTrue(EpubArchive(current.file).resource("OEBPS/chapter-1.xhtml").toString(Charsets.UTF_8).contains("Édition ${i+1}"))
+                    assertTrue(dir.resolve("overlay/books/${views[i].hash}.epub").isFile,"Overlay $i absent")
+                    assertContentEquals(book("Base ${i+1}",false),bases[i].readBytes(),"Base $i modifiée")
+                }
+            } finally {pool.shutdownNow()}
         } finally {dir.deleteRecursively()}
     }
 }

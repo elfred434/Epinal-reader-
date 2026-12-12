@@ -137,4 +137,35 @@ class NovelCoreTest {
         } finally { root.setWritable(true, true); root.deleteRecursively() }
     }
 
+    @Test
+    fun `concurrent saves to the same slug keep every chapter readable`() {
+        val root = Files.createTempDirectory("epinal-cache-concurrent").toFile()
+        try {
+            val cache = DownloadCache(root)
+            val chapters = (1..8).map { Chapter(it.toString(), "Chapitre $it") }
+            cache.prepare("roman", chapters, false)
+            val pool = Executors.newFixedThreadPool(4)
+            try {
+                val futures = chapters.map { c -> pool.submit(Runnable { cache.save("roman", c, listOf("Texte ${c.number}")) }) }
+                futures.forEach { it.get(30, TimeUnit.SECONDS) }
+            } finally { pool.shutdownNow() }
+            chapters.forEach { c -> assertEquals(listOf("Texte ${c.number}"), cache.read("roman", c)) }
+            assertTrue(File(root, "roman/manifest.json").isFile)
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
+    fun `oversized cached chapter is refused without being loaded`() {
+        val root = Files.createTempDirectory("epinal-cache-cap").toFile()
+        try {
+            val cache = DownloadCache(root)
+            val chapters = listOf(Chapter("1", "Premier"), Chapter("2", "Deuxième"))
+            cache.prepare("roman", chapters, false)
+            cache.save("roman", chapters[1], listOf("Texte court"))
+            File(root, "roman/1.json").writeBytes(ByteArray(9 * 1024 * 1024))
+            assertFailsWith<IOException> { cache.read("roman", chapters[0]) }
+            assertEquals(listOf("Texte court"), cache.read("roman", chapters[1]))
+        } finally { root.deleteRecursively() }
+    }
+
 }

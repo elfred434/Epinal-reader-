@@ -25,3 +25,40 @@ Même identifiant, même signature et numéro croissant permettent à Android d�
 - Tests automatisés de migration, reprises après interruption et sauvegardes sur copies représentatives ; aucun test ne doit modifier de données réelles sans accord.
 - Test sur appareils : installer la version test Flutter signée, y créer des données représentatives et des opérations, puis installer l’APK Kotlin signé **par-dessus** et contrôler les données et fonctionnalités. Tester aussi les erreurs et redémarrages.
 - Vérifier le canal de mise à jour, le certificat, l’identifiant et les numéros de version sur l’APK final. Aucune publication de transition ni remplacement de la version test avant validation et décision de publication.
+
+## Livraison prête — non publiée
+
+Deux scripts préparent la livraison sans rien publier :
+
+- `scripts/build-test-upgrade.sh <versionCode>` — construit l’APK de transition
+  (`gradle :app:assembleRelease -PepinalTestUpgrade=<versionCode>`, donc
+  applicationId `com.epinal.reader.romanstest`, `versionCode` ≥ 7), le signe avec
+  le keystore de la version test (`EPINAL_TEST_KEYSTORE`,
+  `EPINAL_TEST_KEYSTORE_PASSWORD`, `EPINAL_TEST_KEY_ALIAS` facultatif) puis le
+  vérifie. La clé privée reste hors du dépôt.
+- `scripts/verify-test-upgrade-apk.sh <apk> <versionCode>` — vérifie le
+  certificat (SHA-256 `ad9d5393558f86eff35202c52a65d21aab2eaf95c6a353fd60e18fef665395a1`),
+  l’applicationId, le `versionCode` et le `versionName` attendu
+  `0.0.<versionCode>-kotlin-test`, et rappelle l’interdiction de publier avant
+  décision.
+
+État des validations (décembre 2026) :
+
+- **Chemins réels confirmés** : le workflow d’émulateur installe et lance la
+  vraie version test `epinal-test-v6` avant les tests et publie l’artefact
+  `flutter-real-paths.txt` ; on y lit `app_flutter/books` et
+  `shared_prefs/FlutterSharedPreferences.xml`, conformes aux hypothèses de
+  migration Kotlin.
+- **Migration sur corpus représentatif validée** en émulateur
+  (`RepresentativeMigrationDeviceTest`) : index complet (CFI, progression,
+  catégories, champs inconnus), annotations et sauvegardes d’édition par livre,
+  catégories, romans en ligne (lu/sauvegardé/historique), paramètres du lecteur,
+  livre en attente sans EPUB — originaux et préférences intacts, import complet,
+  reprise sans doublon.
+- **Robustesse et performances validées** en JVM et émulateur (voir
+  `CARTOGRAPHIE-MIGRATION.md`, section « Derniers essais connus »).
+
+Aucun APK de transition n’a encore été produit (keystore local requis) et
+**rien n’est publié** : ne créer le tag `epinal-test-vN` ni l’actif
+`Epinal-Romans-Test.apk` qu’après validation explicite et décision de
+publication. L’installation reste soumise aux autorisations de l’appareil.

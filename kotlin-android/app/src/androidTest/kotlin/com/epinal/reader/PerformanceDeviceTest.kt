@@ -80,25 +80,14 @@ class PerformanceDeviceTest {
                 // synchronously under "$key.cfi" — a reliable page-turn signal.
                 fun position(): String = reader.getString("$key.cfi", "").orEmpty()
 
-                // Fallback when the injected swipe does not reach the iframe: dispatch the
-                // very same touch events epub.js listens for, with the finger moving right.
-                fun dispatchJsTurn(): String {
+                // Fallback when the injected swipe does not reach the reader: drive the
+                // public reader API — the same rendition.next() the touch handler calls.
+                fun jsNext(): String {
                     var result = "no-callback"
                     val latch = CountDownLatch(1)
                     scenario.onActivity { a ->
                         views(a.window.decorView).filterIsInstance<WebView>().single().evaluateJavascript(
-                            """(function(){
-                              try{
-                                var f=document.querySelector('#viewer iframe');
-                                if(!f||!f.contentWindow) return 'no-iframe';
-                                var w=f.contentWindow,d=w.document;
-                                function mk(x){return new Touch({identifier:1,target:d.body,clientX:x,clientY:200,screenX:x,screenY:200,radiusX:12,radiusY:12,force:1});}
-                                var s=mk(30),e=mk(Math.max(300,w.innerWidth-40));
-                                w.dispatchEvent(new TouchEvent('touchstart',{touches:[s],targetTouches:[s],changedTouches:[s],bubbles:true,cancelable:true}));
-                                w.dispatchEvent(new TouchEvent('touchend',{touches:[],targetTouches:[],changedTouches:[e],bubbles:true,cancelable:true}));
-                                return 'sent';
-                              }catch(err){return 'err:'+err}
-                            })()"""
+                            "(function(){try{if(!window.epinal||!window.epinal.next)return 'no-api';window.epinal.next();return 'ok'}catch(err){return 'err:'+err}})()"
                         ) { v -> result = v.orEmpty(); latch.countDown() }
                     }
                     latch.await(10, TimeUnit.SECONDS)
@@ -120,7 +109,7 @@ class PerformanceDeviceTest {
                         after = position()
                     }
                     if (after == before) {
-                        mechanism = "js:" + dispatchJsTurn()
+                        mechanism = "js:" + jsNext()
                         deadline = SystemClock.uptimeMillis() + 5000
                         while (SystemClock.uptimeMillis() < deadline && after == before) {
                             SystemClock.sleep(150)

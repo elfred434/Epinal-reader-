@@ -31,7 +31,7 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: cd kotlin-android && gradle --no-daemon :app:connectedDebugAndroidTest; status=$?; adb logcat -d -v threadtime > ../logcat-android-test.txt || true; exit $status
+          script: fs=0; curl -fsSL -o /tmp/epinal-flutter-test.apk https://github.com/elfred434/Epinal-reader-/releases/download/epinal-test-v6/Epinal-Romans-Test.apk || fs=1; if [ "$fs" -eq 0 ]; then adb install /tmp/epinal-flutter-test.apk || fs=1; fi; if [ "$fs" -eq 0 ]; then COMP=$(adb shell cmd package resolve-activity --brief com.epinal.reader.romanstest | tail -1 | tr -d '\r'); adb shell am start -n "$COMP" || fs=1; sleep 12; adb shell pidof com.epinal.reader.romanstest >/dev/null || fs=1; adb root >/dev/null 2>&1 || true; sleep 2; adb shell find /data/data/com.epinal.reader.romanstest -maxdepth 4 -print | sort > flutter-real-paths.txt; grep -q app_flutter flutter-real-paths.txt || echo "NOTE - app_flutter absent au premier lancement (chemin réel conservé dans l'artefact)"; adb uninstall com.epinal.reader.romanstest >/dev/null 2>&1 || true; fi; cd kotlin-android && gradle --no-daemon :app:connectedDebugAndroidTest; status=$?; adb logcat -d -v threadtime > ../logcat-android-test.txt || true; if [ "$status" -ne 0 ]; then exit "$status"; fi; exit "$fs"
       - name: Conserver les rapports de test
         if: always()
         uses: actions/upload-artifact@v4
@@ -40,5 +40,6 @@ jobs:
           path: |
             kotlin-android/app/build/reports/androidTests/
             logcat-android-test.txt
+            flutter-real-paths.txt
           if-no-files-found: ignore
           retention-days: 7

@@ -77,7 +77,7 @@ class EditionStoreTest {
         val dir=Files.createTempDirectory("epinal-edition-concurrent").toFile()
         try {
             val store=EditionStore(dir.resolve("overlay"))
-            val ids=(1..3).map{"native:book$it"}
+            val ids=(1..3).map{"legacy:perfbook$it"}
             val bases=(1..3).map{i->dir.resolve("base$i.epub").also{it.writeBytes(book("Base $i",false))}}
             val incomings=(1..3).map{i->dir.resolve("incoming$i.epub").also{it.writeBytes(book("Édition $i",true))}}
             val hashes=bases.map{ReadingPositionCode.hashFile(it)}

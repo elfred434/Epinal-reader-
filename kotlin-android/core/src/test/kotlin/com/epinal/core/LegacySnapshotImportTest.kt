@@ -164,15 +164,27 @@ class LegacySnapshotImportTest {
     fun `duplicate backup entries are refused before activation`() {
         val root = Files.createTempDirectory("epinal-import-duplicate").toFile()
         try {
-            val zip = ByteArrayOutputStream()
-            ZipOutputStream(zip).use { out ->
-                fun entry(name: String, data: ByteArray) { out.putNextEntry(ZipEntry(name)); out.write(data); out.closeEntry() }
-                entry("manifest.json", """{"version":1,"files":[],"preferencesSha256":"x"}""".toByteArray())
-                entry("preferences.json", "{}".toByteArray())
-                entry("app_flutter/books/a.epub", byteArrayOf(1, 2))
-                entry("app_flutter/books/a.epub", byteArrayOf(3, 4))
+            // ZipOutputStream refuses to write duplicates, so splice a second copy of the
+            // entry block by hand: hostile archives are crafted byte by byte.
+            fun build(vararg entries: Pair<String, ByteArray>): ByteArray {
+                val out = ByteArrayOutputStream()
+                ZipOutputStream(out).use { zip -> entries.forEach { (name, data) ->
+                    zip.putNextEntry(ZipEntry(name)); zip.write(data); zip.closeEntry() } }
+                return out.toByteArray()
             }
-            assertFailsWith<IOException> { LegacySnapshotImport.restore(zip.toByteArray().inputStream(), root.resolve("target")) }
+            fun cutAtCentralDir(z: ByteArray): Int {
+                for (i in 0..z.size - 4) if (z[i] == 0x50.toByte() && z[i+1] == 0x4b.toByte() && z[i+2] == 0x01.toByte() && z[i+3] == 0x02.toByte()) return i
+                throw IllegalStateException("central directory absente")
+            }
+            val head = build(
+                "manifest.json" to """{"version":1,"files":[],"preferencesSha256":"x"}""".toByteArray(),
+                "preferences.json" to "{}".toByteArray(),
+                "app_flutter/books/a.epub" to byteArrayOf(1, 2)
+            )
+            val twin = build("app_flutter/books/a.epub" to byteArrayOf(3, 4))
+            val cut = cutAtCentralDir(head)
+            val crafted = head.copyOfRange(0, cut) + twin.copyOfRange(0, cutAtCentralDir(twin)) + head.copyOfRange(cut, head.size)
+            assertFailsWith<IOException> { LegacySnapshotImport.restore(crafted.inputStream(), root.resolve("target")) }
             assertFalse(root.resolve("target/flutter-snapshot-v1").exists())
             assertTrue(root.resolve("target").listFiles().isNullOrEmpty())
         } finally { root.deleteRecursively() }

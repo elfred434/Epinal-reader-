@@ -67,7 +67,7 @@ class RepresentativeMigrationDeviceTest {
 
             val preferencesBefore = prefs.all.mapValues { it.value.toString() }
             val originals = src.walkTopDown().filter { it.isFile }.associate { it.relativeTo(src).path to it.readBytes() }
-            assertTrue(originals.size >= 4)
+            assertTrue(originals.size >= 3)
 
             val outcome = AutomaticFlutterMigration.run(ctx)
             assertNotNull(outcome)

@@ -1,0 +1,221 @@
+ÉPINAL READER — LISTE COMPLÈTE DES FONCTIONNALITÉS
+==================================================
+
+Périmètre : application Android stable « Épinal Reader » (identifiant
+com.epinal.reader), branche main du dépôt elfred434/Epinal-reader-,
+release v1.0.30 (7 décembre 2026, commit f2aef25).
+Hors périmètre : tout ce qui relève des canaux de test (Epinal-Test,
+com.epinal.reader.romanstest, clés de test, reecriture Kotlin, workflows
+de test) n'est pas listé ici.
+
+Sources : README du dépôt (main, à jour), code source lib/, README du
+site compagnon novel-readers-web.
+
+
+I. BIBLIOTHÈQUE LOCALE
+----------------------
+1.  Import de fichiers EPUB depuis le sélecteur de fichiers Android.
+2.  Détection des doublons à l'import.
+3.  Recherche de livres par titre ou par auteur.
+4.  Filtres par catégorie, filtre « Sans catégorie », compteur de
+    résultats, bouton « Effacer les filtres ».
+5.  Deux vues de bibliothèque : liste et cartes, au choix, mémorisé.
+6.  Bouton « Reprendre la lecture » : rouvre le dernier livre ouvert.
+7.  Couverture : couverture intégrée à l'EPUB si présente, sinon
+    vignette par défaut.
+8.  Couverture personnalisée : « Choisir une image de couverture »
+    (JPG, PNG ou WebP ;12 Mo et20 mégapixels maximum), stockée dans le
+    stockage privé sans modifier l'EPUB ni l'image d'origine.
+9.  « Restaurer la couverture EPUB » : rétablit la couverture
+    intégrée ou la vignette par défaut.
+10. Suppression d'un livre sans toucher au fichier d'origine.
+11. Menu par livre (⋮) : catégories, export, suite, transfert de
+    position, couverture, suppression.
+
+
+II. LECTURE EPUB
+----------------
+12. Lecture EPUB2 et EPUB3 sans DRM (moteur flutter_epub_viewer /
+    EPUB.js dans une WebView).
+13. Table des matières avec navigation directe vers les chapitres.
+14. Recherche dans le sommaire : titre ou numéro de chapitre,
+    insensible aux majuscules et aux accents ; un appui ouvre le
+    chapitre.
+15. Recherche plein texte dans le livre ouvert.
+16. Position de lecture et progression sauvegardées (repères CFI),
+    reprises à la réouverture.
+17. Barre de progression en bas : navigation rapide et pose d'un
+    signet.
+18. Signets : poser, retrouver, supprimer.
+19. Surlignages jaunes : sélectionner du texte puis « Surligner la
+    sélection » dans le menu de lecture.
+20. Notes locales : liées aux passages, consultées et supprimées
+    depuis « Passages et notes ».
+21. Taille de texte réglable.
+22. Thèmes de lecture : clair, sépia, sombre.
+23. Pagination ou défilement au choix.
+24. Cinq modes de lecture (menu Outils de lecture → Mode de
+    lecture), mémorisés et restaurés en CFI entre les modes :
+      - Left to Right : pages horizontales, glissement à gauche.
+      - Right to Left : pages horizontales, glissement à droite.
+      - Vertical : pages successives, glissement vers le haut.
+      - Long strip : défilement vertical continu (défaut).
+      - Livre animé : pages horizontales avec pli de papier et ombre
+        (style Folio), geste et flèches, captures en mémoire seule.
+25. Lecture vocale (synthèse Android, flutter_tts) de la page
+    courante : moteur et voix de l'appareil, débit réglé, voix
+    française par défaut.
+26. « Outils de lecture » (•••) regroupe : recherche, signets,
+    passages et notes, modes de lecture, lecture vocale.
+27. Confort de lecture dans le livre : adaptation du thème et de la
+    taille de texte indépendamment des réglages globaux.
+
+
+III. APPARENCE ET ORGANISATION
+------------------------------
+28. Paramètres → Apparence : Clair, Sombre ou Confort visuel ;
+    choix mémorisé et appliqué aussi à la palette de lecture.
+29. Confort visuel : tons chauds, fond adouci, interligne plus large
+    dans les livres compatibles (ne change pas la luminosité de
+    l'écran ; n'est pas un dispositif médical).
+30. Paramètres → Gérer les catégories : créer, renommer, supprimer
+    des catégories (supprimer une catégorie ne supprime pas les
+    livres ; stockage local).
+31. Attribution de plusieurs catégories à un livre depuis son menu.
+
+
+IV. MISES À JOUR DE L'APPLICATION
+---------------------------------
+32. Vérification automatique de la dernière GitHub Release au
+    démarrage.
+33. Vérification manuelle : Paramètres → Vérifier les mises à jour.
+34. Téléchargement de l'APK, contrôle du digest SHA-256 de l'asset,
+    puis ouverture de l'installateur système Android (installation
+    par-dessus : même identifiant, même clé de signature).
+35. Releases publiques v1.0.N construites et signées à chaque push
+    sur main (le numéro de build croît), asset « Epinal.apk ».
+36. Support : Android7 (API24) et plus récent ; autorisation
+    « installer depuis cette source » gérée par Android, aucune
+    installation silencieuse.
+
+
+V. GESTION AVANCÉE DES LIVRES
+-----------------------------
+37. Compléter un livre EPUB (Importer → Ajouter la suite d'un livre,
+    ou ⋮ → Ajouter la suite) :
+    - comparaison des sections de lecture et de leurs ressources ;
+    - extraits de la première différence, choix « Garder » ou
+      « Remplacer » par section modifiée, confirmation avant
+      application ;
+    - bibliothèque, catégories, couverture, signets et annotations
+      conservés ; progression réindexée ;
+    - « ⋮ → Rétablir la version précédente » (une seule version
+      précédente conservée) ;
+    - filets de sécurité : EPUB complets non chiffrés,50 Mo maximum
+      (80 Mo décompressés), ordre/identifiants/chemins préservés,
+      sections répétées refusées ; aucun changement en cas de refus.
+38. Exporter un livre EPUB : ⋮ → Exporter le livre EPUB, nom et
+    dossier au choix via le sélecteur Android ; exporte l'édition
+    courante (suite comprise) ; les données Épinal (progression,
+    signets, notes, surlignages, catégories, couverture) ne sont pas
+    intégrées ; l'original n'est pas modifié.
+39. Transfert de position entre appareils, sans compte ni serveur :
+    - ⋮ → Transférer la position → Créer un code (repère CFI +
+      pourcentage + empreinte SHA-256 du fichier ; le livre n'est pas
+      dans le code) ;
+    - copie manuelle du code (message, e-mail, presse-papiers) ;
+    - ⋮ → Transférer la position → Recevoir un code → Appliquer ;
+    - les deux fichiers doivent être identiques octet à octet ;
+      en cas d'échec la position existante n'est pas remplacée ;
+      ne synchronise pas annotations, signets ni catégories.
+
+
+VI. ROMANS EN LIGNE (service lié novel-readers-web.vercel.app)
+--------------------------------------------------------------
+40. Section « Romans en ligne » : catalogue séparé — recherche de
+    titre, fiche du roman, lecture des chapitres en connexion.
+41. « Ajouter à ma bibliothèque » : enregistre le titre et ses
+    informations ; il apparaît comme « chapitres non téléchargés ».
+42. « Télécharger les chapitres » : réunit les chapitres en un EPUB
+    dans le stockage privé, lu ensuite avec le lecteur habituel ;
+    jusqu'à12 chapitres téléchargés simultanément, requêtes espacées.
+43. Reprise des téléchargements interrompus ; refus si le service
+    signale des données partielles ou si la liste change pendant le
+    téléchargement.
+44. Téléchargement en arrière-plan (service Android avec
+    notification) ; écran « Opérations » : progression, reprise,
+    « Finaliser dans la bibliothèque » ; une seule opération à la
+    fois ; retries automatiques limités en cas de coupure réseau ;
+    « Opérations → Réglages de batterie Android » pour autoriser
+    l'arrière-plan.
+45. « Vérifier la suite » depuis la fiche : retéléchargement des
+    chapitres, comparaison des anciennes sections, choix imposés
+    avant application ; dernière édition conservée.
+46. Garde-fous : grosses listes et réorganisations refusées,
+    fichiers de plus de50 Mo refusés, cache amont possible (fraîcheur
+    non garantie) ; la section en ligne n'est pas une seconde
+    bibliothèque hors ligne.
+
+
+VII. MIGRATION DEPUIS L'ANCIENNE VERSION NATIVE
+-----------------------------------------------
+47. À la première ouverture, les livres importés dans l'ancienne
+    version native d'Épinal sont copiés dans la version Flutter.
+48. Les positions de l'ancienne version (enregistrées en pixels, pas
+    en CFI) ne sont pas converties ; les fichiers d'origine restent
+    intacts.
+
+
+VIII. SITE COMPAGNON — NOVELREADER WEB (novel-readers-web.vercel.app)
+---------------------------------------------------------------------
+49. Catalogue paginé, recherche plein texte, filtres par genre,
+    statut et tri.
+50. Lecteur : taille de police réglable, navigation précédent /
+    suivant, lecture continue « Auto » (enchaînement des chapitres).
+51. Chapitres paginés par paquets de200 avec cases lu / non lu.
+52. Téléchargement hors ligne de tous les chapitres avec reprise du
+    point d'arrêt, progression persistée par lot, vérification du
+    quota de stockage.
+53. Export EPUB / TXT « local d'abord » : lecture depuis IndexedDB,
+    requête réseau uniquement pour les chapitres manquants (export
+    possible entièrement hors ligne).
+54. Page Bibliothèque : novels téléchargés, progression,
+    « Continuer », filtres par catégorie.
+55. Catégories : Favori / En cours / À lire / Terminé.
+56. Historique de lecture (derniers chapitres lus).
+57. Sauvegarde : export / import JSON de la bibliothèque et des
+    catégories (transfert multi-appareils manuel).
+58. Lecture audio phrase par phrase (moteur du système),
+    surlignage du paragraphe en cours, vitesse de0,85× à1,5×,
+    enchaînement sur le chapitre suivant avec « Auto ».
+59. « Ma voix » : script guidé de30 s, mesure locale (crête, RMS,
+    saturation, plancher de bruit, F0, débit), nettoyage (passe-haut
+   80 Hz, porte de bruit, compression, normalisation), profil WAV
+   24 kHz stocké dans IndexedDB ; sert à apparier la voix système la
+    plus proche — jamais à cloner ; rien n'est téléversé.
+60. PWA installable (icône, manifest, bouton « Installer l'app »,
+    service worker), service worker stale-while-revalidate, lecture
+    hors ligne, skeletons de chargement.
+61. Thèmes Sombre / Clair / Système persistés (thème « Studio Noir »).
+62. Robustesse : retries + timeout avec budget global, coupe-circuit
+    après échecs consécutifs (~60 s), sauvegarde par cache (dernière
+    donnée saine resservie quand l'amont est KO).
+
+
+LIMITES CONNUES (selon le README du produit)
+--------------------------------------------
+- Données et livres strictement locaux : pas de synchronisation, pas
+  de sauvegarde/export des annotations, pas de dictionnaire, pas de
+  traduction, pas de collections.
+- DRM non pris en charge ; scripts intégrés aux livres désactivés ;
+  mise en page fixe complexe non garantie ; WebView = éviter les
+  EPUB non fiables (ressources externes possibles).
+- Lecture vocale : lit la page affichée, pas tout le livre
+  automatiquement ; voix dépendante de l'appareil.
+- Positions anciennes (pixels) non converties en CFI.
+- La compatibilité des mises à jour et de l'installation par-dessus
+  doit être vérifiée sur appareils réels.
+
+(Hors liste, par exclusion volontaire : canal de test Epinal-Test et
+sa clé de test, identifiant romanstest, builds EPINAL_PREVIEW, la
+reecriture Kotlin de test et ses workflows de test.)

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Épinal</title>
+<script src="jszip.min.js"></script>
+<script src="epub.js"></script>
+<script src="epub_cfi_utils.js"></script>
+<style>
+  html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#fff; }
+  #viewer { width:100%; height:100%; }
+  /* Livre animé : bascule de page inspirée du pli de papier (approximation). */
+  @keyframes epinal-flip { from { transform: perspective(1200px) rotateY(-14deg); opacity:.55; }
+                           to   { transform: perspective(1200px) rotateY(0deg); opacity:1; } }
+  #viewer.epinal-flip { animation: epinal-flip .42s ease-out; }
+  .epinal-hl { background:#FFF176 !important; mix-blend-mode:multiply; cursor:pointer; }
+</style>
+</head>
+<body>
+<div id="viewer"></div>
+<script src="reader.js"></script>
+</body>
+</html>

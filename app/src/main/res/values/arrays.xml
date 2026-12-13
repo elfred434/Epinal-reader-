@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="appearance_entries">
+        <item>@string/theme_clair</item>
+        <item>@string/theme_sombre</item>
+        <item>@string/theme_confort</item>
+    </string-array>
+    <string-array name="appearance_values">
+        <item>light</item>
+        <item>dark</item>
+        <item>comfort</item>
+    </string-array>
+</resources>

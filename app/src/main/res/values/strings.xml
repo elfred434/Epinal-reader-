@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Épinal Kotlin</string>
+
+    <!-- Bibliothèque -->
+    <string name="importer">Importer</string>
+    <string name="reprendre">Reprendre la lecture</string>
+    <string name="rechercher_le_livre">Rechercher un titre ou un auteur</string>
+    <string name="effacer_les_filtres">Effacer les filtres</string>
+    <string name="sans_categorie">Sans catégorie</string>
+    <string name="toutes_les_categories">Toutes les catégories</string>
+    <string name="aucun_livre">Aucun livre ne correspond aux filtres.</string>
+    <string name="bibliotheque_vide">Bibliothèque vide. Touchez Importer pour ajouter un EPUB.</string>
+    <string name="vue_liste">Vue liste</string>
+    <string name="vue_cartes">Vue cartes</string>
+    <string name="livres_compteur">%1$d livres</string>
+
+    <!-- Menu d’un livre -->
+    <string name="ouvrir">Ouvrir</string>
+    <string name="gerer_les_categories_du_livre">Catégories…</string>
+    <string name="choisir_couverture">Choisir une image de couverture</string>
+    <string name="restaurer_couverture">Restaurer la couverture EPUB</string>
+    <string name="ajouter_la_suite">Ajouter la suite</string>
+    <string name="exporter_le_livre">Exporter le livre EPUB</string>
+    <string name="transfert_position">Transférer la position</string>
+    <string name="supprimer_le_livre">Supprimer le livre</string>
+    <string name="supprimer_confirmation">Supprimer ce livre de la bibliothèque ? Le fichier d’origine n’est pas touché.</string>
+
+    <!-- Lecture -->
+    <string name="outils_de_lecture">Outils de lecture</string>
+    <string name="sommaire">Sommaire</string>
+    <string name="rechercher_dans_le_livre">Rechercher dans le livre</string>
+    <string name="signets">Signets</string>
+    <string name="surlignages">Surlignages</string>
+    <string name="notes">Notes</string>
+    <string name="aucune_difference_title">Comparaison</string>
+    <string name="epub_precedent_manquant">Aucune version précédente à rétablir.</string>
+    <string name="passages_et_notes">Passages et notes</string>
+    <string name="mode_de_lecture">Mode de lecture</string>
+    <string name="lecture_vocale">Lecture vocale</string>
+    <string name="confort_de_lecture">Confort de lecture</string>
+    <string name="surligner_la_selection">Surligner la sélection</string>
+    <string name="ajouter_une_note">Ajouter une note</string>
+    <string name="copier_la_selection">Copier</string>
+    <string name="signet_pose">Signet posé</string>
+    <string name="aucun_signet">Aucun signet pour ce livre.</string>
+    <string name="aucun_passage">Aucun surlignage ni note pour ce livre.</string>
+    <string name="taille_du_texte">Taille du texte</string>
+    <string name="aucun_resultat">Aucun résultat.</string>
+
+    <!-- Modes de lecture -->
+    <string name="mode_ltr">Left to Right</string>
+    <string name="mode_rtl">Right to Left</string>
+    <string name="mode_vertical">Vertical</string>
+    <string name="mode_long_strip">Long strip</string>
+    <string name="mode_livre_anime">Livre animé</string>
+
+    <!-- Apparence -->
+    <string name="parametres">Paramètres</string>
+    <string name="apparence">Apparence</string>
+    <string name="theme_clair">Clair</string>
+    <string name="theme_sombre">Sombre</string>
+    <string name="theme_confort">Confort visuel</string>
+    <string name="gerer_les_categories">Gérer les catégories</string>
+    <string name="verifier_mises_a_jour">Vérifier les mises à jour</string>
+    <string name="aucune_mise_a_jour">Vous êtes à jour.</string>
+    <string name="mise_a_jour_disponible">Mise à jour %1$s disponible.</string>
+    <string name="telecharger_et_installer">Télécharger et installer</string>
+    <string name="nouvelle_categorie">Nouvelle catégorie</string>
+    <string name="renommer">Renommer</string>
+    <string name="supprimer">Supprimer</string>
+    <string name="annuler">Annuler</string>
+    <string name="ok">OK</string>
+    <string name="enregistrer">Enregistrer</string>
+
+    <!-- Transfert de position -->
+    <string name="creer_un_code">Créer un code</string>
+    <string name="recevoir_un_code">Recevoir un code</string>
+    <string name="copier_le_code">Copier le code</string>
+    <string name="coller_et_appliquer">Appliquer</string>
+    <string name="code_copie">Code copié dans le presse-papiers.</string>
+    <string name="position_recue">Position appliquée. Ouvrez le livre pour la reprendre.</string>
+    <string name="pas_de_position">Ouvrez d’abord ce livre et avancez jusqu’à votre position de lecture.</string>
+
+    <!-- Suite / comparaison d’éditions -->
+    <string name="comparer_les_editions">Comparer les éditions</string>
+    <string name="garder_l_ancien">Garder l’ancien</string>
+    <string name="prendre_le_nouveau">Remplacer par le nouveau</string>
+    <string name="appliquer_les_choix">Appliquer</string>
+    <string name="section">Section</string>
+    <string name="ressource">Ressource</string>
+    <string name="ajoutee">Ajoutée</string>
+    <string name="modifiee">Modifiée</string>
+    <string name="retiree">Retirée</string>
+    <string name="etablir_la_comparaison">Sélectionnez les versions à conserver pour chaque différence.</string>
+    <string name="suite_appliquee">Mise à jour appliquée. Une version précédente est conservée.</string>
+    <string name="restaurer_precedente">Rétablir la version précédente</string>
+    <string name="restauration_faite">Version précédente rétablie.</string>
+    <string name="pas_de_version_precedente">Aucune version précédente à rétablir.</string>
+    <string name="choisir_le_nouveau_fichier">Choisir le nouvel EPUB complet</string>
+    <string name="aucune_difference">Les deux éditions sont identiques.</string>
+
+    <!-- Romans en ligne -->
+    <string name="romans_en_ligne">Romans en ligne</string>
+    <string name="rechercher_un_roman">Rechercher un titre</string>
+    <string name="aucun_roman">Aucun roman trouvé.</string>
+    <string name="chapitres_compteur">%1$d chapitres</string>
+    <string name="ajouter_a_ma_bibliotheque">Ajouter à ma bibliothèque</string>
+    <string name="telecharger_les_chapitres">Télécharger les chapitres</string>
+    <string name="verifier_la_suite">Vérifier la suite</string>
+    <string name="lire_en_ligne">Lire en ligne</string>
+    <string name="operations">Opérations</string>
+    <string name="finaliser_dans_la_bibliotheque">Finaliser dans la bibliothèque</string>
+    <string name="reglages_batterie">Opérations → Réglages de batterie Android</string>
+    <string name="reprendre_le_telechargement">Reprendre le téléchargement</string>
+    <string name="telechargement_en_cours">Téléchargement des chapitres…</string>
+    <string name="telechargement_termine">Téléchargement terminé. Finalisez depuis Opérations.</string>
+    <string name="erreur_service">Service de romans indisponible.</string>
+
+    <!-- Mises à jour -->
+    <string name="verification">Vérification…</string>
+    <string name="telechargement">Téléchargement…</string>
+    <string name="empreinte_invalide">L’empreinte de l’APK ne correspond pas.</string>
+
+    <!-- Divers -->
+    <string name="erreur">Erreur</string>
+    <string name="copier">Copier</string>
+    <string name="note_placeholder">Votre note…</string>
+    <string name="nom_de_la_categorie">Nom de la catégorie</string>
+    <string name="titre_inconnu">Sans titre</string>
+</resources>

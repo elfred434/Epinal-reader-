@@ -8,10 +8,13 @@ import org.junit.Test
 class UpdateCheckTest {
     private fun releaseJson(
         tag: String = "kotlin-v1.0.7",
-        url: String = "https://github.com/elfred434/Epinal-reader-/releases/download/kotlin-v1.0.7/Epinal.apk",
+        url: String? = null,
         digest: String = "sha256:" + "c".repeat(64),
         draft: Boolean = false,
-    ): String = """
+    ): String {
+        val finalUrl = url
+            ?: "https://github.com/elfred434/Epinal-reader-/releases/download/$tag/Epinal.apk"
+        return """
         {
           "tag_name": "$tag",
           "draft": ${if (draft) "true" else "false"},
@@ -19,12 +22,13 @@ class UpdateCheckTest {
           "assets": [
             {
               "name": "Epinal.apk",
-              "browser_download_url": "$url",
+              "browser_download_url": "$finalUrl",
               "digest": "$digest"
             }
           ]
         }
     """.trimIndent()
+    }
 
     private fun listJson(vararg releases: String): String =
         releases.joinToString(",", "[", "]")

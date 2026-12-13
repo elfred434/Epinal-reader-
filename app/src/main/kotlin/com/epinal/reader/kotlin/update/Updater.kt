@@ -25,7 +25,6 @@ object Updater {
         val url = UpdateCheck.apiReleases(
             owner = BuildConfig.UPDATE_REPO_OWNER,
             repo = BuildConfig.UPDATE_REPO_NAME,
-            prefix = BuildConfig.UPDATE_TAG_PREFIX,
         )
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000

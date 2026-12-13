@@ -49,6 +49,7 @@ class EpubViewer extends StatefulWidget {
     this.onTouchDown,
     this.onTouchUp,
     this.onFootnoteTapped,
+    this.onDisplayError,
     this.onLoadError,
     this.initialLocations,
     this.onLocationsGenerated,
@@ -236,6 +237,12 @@ class EpubViewer extends StatefulWidget {
   ///
   /// When null, the error is reported through [FlutterError.reportError].
   final ValueChanged<EpubLoadException>? onLoadError;
+
+  /// Called when navigating to a requested location (TOC entry, XPath, CFI)
+  /// fails inside the viewer. The message is user-readable French text.
+  ///
+  /// When null, the failure is only logged to the console.
+  final ValueChanged<String>? onDisplayError;
 
   /// Locations saved from an earlier [onLocationsGenerated] call for this book.
   ///
@@ -499,6 +506,19 @@ class _EpubViewerState extends State<EpubViewer> {
     controller.addHandler("loadError", (data) {
       final message = data.isNotEmpty ? '${data[0]}' : 'Unknown error';
       _reportLoadError(EpubLoadException('Could not open EPUB: $message'));
+    });
+
+    controller.addHandler("displayError", (data) {
+      var text = 'Impossible d’ouvrir ce chapitre.';
+      if (data.isNotEmpty) {
+        final first = data[0];
+        if (first is Map && first['message'] is String) {
+          text = first['message'] as String;
+        } else if (first is String && first.isNotEmpty) {
+          text = first;
+        }
+      }
+      widget.onDisplayError?.call(text);
     });
 
     controller.addHandler("locationsGenerated", (data) {

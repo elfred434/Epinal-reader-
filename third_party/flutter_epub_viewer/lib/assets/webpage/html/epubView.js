@@ -2009,23 +2009,123 @@ function isScrolledFlow() {
   return flow === 'scrolled' || flow === 'scrolled-continuous' || flow === 'scrolled-doc';
 }
 
-//move to given cfi location or xpath
+// Monotonic token for navigation requests: only the most recent one is
+// allowed to display. Tapping several TOC entries quickly used to race —
+// each request preloads its section asynchronously, so an older tap could
+// land after a newer one and open the wrong chapter.
+var pendingNavigation = 0;
+
+//move to given cfi location, xpath or chapter href
 function toCfi(cfiOrXPath) {
-  // Check if it looks like an XPath (starts with /)
-  if (cfiOrXPath && cfiOrXPath.startsWith('/')) {
+  if (typeof cfiOrXPath !== 'string' || !cfiOrXPath) return;
+  var seq = ++pendingNavigation;
+  if (cfiOrXPath.startsWith('/')) {
     xpathToCfi(cfiOrXPath).then(function (convertedCfi) {
+      if (seq !== pendingNavigation) return; // superseded by a newer tap
       if (convertedCfi) {
-        rendition.display(convertedCfi);
+        displayTarget(convertedCfi, seq);
       } else {
-        console.error('Failed to convert XPath to CFI:', cfiOrXPath);
+        reportDisplayError(cfiOrXPath, 'XPath conversion failed');
       }
     }).catch(function (e) {
-      console.error('Error converting XPath to CFI:', e);
+      if (seq !== pendingNavigation) return;
+      reportDisplayError(cfiOrXPath, String(e));
     });
+  } else if (cfiOrXPath.indexOf('epubcfi(') === 0 && cfiOrXPath.charAt(cfiOrXPath.length - 1) === ')') {
+    displayTarget(cfiOrXPath, seq);
   } else {
-    // Treat as CFI
-    rendition.display(cfiOrXPath);
+    displayChapterHref(cfiOrXPath, seq);
   }
+}
+
+// Display a resolved target (CFI or section href) and surface failures to
+// Flutter: a rejected rendition.display() used to vanish silently, leaving
+// the reader on the previous page — which felt like "the tap did nothing".
+function displayTarget(target, seq) {
+  if (seq !== pendingNavigation) return;
+  var pending;
+  try {
+    pending = rendition.display(target);
+  } catch (e) {
+    reportDisplayError(target, String(e));
+    return;
+  }
+  Promise.resolve(pending).catch(function (e) {
+    if (seq !== pendingNavigation) return;
+    reportDisplayError(target, String(e && e.message ? e.message : e));
+  });
+}
+
+// Report a navigation failure to Flutter with a user-readable message.
+function reportDisplayError(target, error) {
+  var text = String(error).indexOf('No Section Found') >= 0
+    ? 'Ce chapitre est introuvable dans ce livre.'
+    : 'Impossible d’ouvrir ce chapitre.';
+  console.error('Navigation impossible:', target, error);
+  try {
+    if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {
+      window.flutter_inappwebview.callHandler('displayError', {
+        target: target,
+        error: String(error),
+        message: text
+      });
+    }
+  } catch (e) { /* no bridge: the console trace is enough */ }
+}
+
+// Open a TOC href (file + optional #anchor). The anchor is verified against
+// the real section document before navigating: epub.js silently stays put
+// when the fragment id is missing (e.g. percent-encoded ids), which made
+// taps appear to do nothing or land on the wrong chapter. The navigation
+// always ends up somewhere sensible — the exact anchor (as a CFI) when it
+// exists, the chapter start otherwise — and never on a stale page.
+function displayChapterHref(href, seq) {
+  if (seq !== pendingNavigation) return;
+  var hashIndex = href.indexOf('#');
+  var path = hashIndex === -1 ? href : href.substring(0, hashIndex);
+  var rawId = hashIndex === -1 ? '' : href.substring(hashIndex + 1);
+  while (path.indexOf('./') === 0) path = path.substring(2);
+  var section = null;
+  try { section = book.spine.get(path); } catch (e) { section = null; }
+  if (!section && path) {
+    try { section = book.spine.get(decodeURI(path)); } catch (e) { section = null; }
+  }
+  if (!section) {
+    reportDisplayError(href, 'No Section Found');
+    return;
+  }
+  var id = rawId;
+  if (rawId) {
+    try { id = decodeURIComponent(rawId); } catch (e) { id = rawId; }
+  }
+  if (!id) {
+    displayTarget(section.href, seq);
+    return;
+  }
+  var loaded;
+  try {
+    loaded = section.load(book.load.bind(book));
+  } catch (e) {
+    loaded = null;
+  }
+  Promise.resolve(loaded).then(function () {
+    if (seq !== pendingNavigation) return; // superseded: skip the work
+    var doc = section.document;
+    var el = doc && doc.getElementById ? doc.getElementById(id) : null;
+    if (el && typeof section.cfiFromElement === 'function') {
+      var cfi = null;
+      try { cfi = section.cfiFromElement(el); } catch (e) { cfi = null; }
+      if (cfi) {
+        displayTarget(cfi, seq);
+        return;
+      }
+    }
+    displayTarget(el ? section.href + '#' + id : section.href, seq);
+  }, function () {
+    // The section could not be preloaded: the chapter start still beats
+    // leaving the reader on the previous page.
+    displayTarget(section.href, seq);
+  });
 }
 
 //get all chapters

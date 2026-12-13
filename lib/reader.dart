@@ -627,6 +627,7 @@ class _ReaderState extends State<Reader> {
                 },
                 onLoadError: (e) =>
                     message('Impossible de lire cet EPUB : ${e.message}'),
+                onDisplayError: (text) => message(text),
               ),
             ),
           ),

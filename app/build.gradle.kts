@@ -13,6 +13,11 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        // Canal de mises à jour : migration possible vers un dépôt dédié en
+        // changeant uniquement ces trois valeurs.
+        buildConfigField("String", "UPDATE_REPO_OWNER", "\"elfred434\"")
+        buildConfigField("String", "UPDATE_REPO_NAME", "\"Epinal-reader-\"")
+        buildConfigField("String", "UPDATE_TAG_PREFIX", "\"kotlin-v\"")
     }
 
     buildTypes {

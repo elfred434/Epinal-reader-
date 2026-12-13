@@ -7,8 +7,8 @@ import org.junit.Test
 
 class UpdateCheckTest {
     private fun releaseJson(
-        tag: String = "v1.0.7",
-        url: String = "https://github.com/elfred434/Epinal-Kotlin/releases/download/v1.0.7/Epinal.apk",
+        tag: String = "kotlin-v1.0.7",
+        url: String = "https://github.com/elfred434/Epinal-reader-/releases/download/kotlin-v1.0.7/Epinal.apk",
         digest: String = "sha256:" + "c".repeat(64),
         draft: Boolean = false,
     ): String = """
@@ -26,39 +26,48 @@ class UpdateCheckTest {
         }
     """.trimIndent()
 
+    private fun listJson(vararg releases: String): String =
+        releases.joinToString(",", "[", "]")
+
     @Test
-    fun parsesStableRelease() {
-        val update = UpdateCheck.parseRelease(releaseJson(), installedBuild = 6)!!
+    fun picksHighestNewerKotlinRelease() {
+        val body = listJson(
+            releaseJson(tag = "kotlin-v1.0.3"),
+            releaseJson(tag = "kotlin-v1.0.7"),
+            releaseJson(tag = "kotlin-v1.0.5"),
+        )
+        val update = UpdateCheck.parseReleases(body, installedBuild = 4)!!
         assertEquals(7, update.build)
-        assertEquals("v1.0.7", update.version)
+        assertEquals("kotlin-v1.0.7", update.version)
         assertEquals("c".repeat(64), update.digest)
         assertEquals(
-            "https://github.com/elfred434/Epinal-Kotlin/releases/download/v1.0.7/Epinal.apk",
+            "https://github.com/elfred434/Epinal-reader-/releases/download/kotlin-v1.0.7/Epinal.apk",
             update.asset,
         )
     }
 
     @Test
-    fun noUpdateWhenInstalledIsNewerOrEqual() {
-        assertNull(UpdateCheck.parseRelease(releaseJson(tag = "v1.0.7"), installedBuild = 7))
-        assertNull(UpdateCheck.parseRelease(releaseJson(tag = "v1.0.5"), installedBuild = 7))
+    fun ignoresOtherTagFamiliesAndOlderBuilds() {
+        // Tags du produit Flutter et versions <= installée : pas de mise à jour.
+        val body = listJson(
+            releaseJson(tag = "v1.0.30"),
+            releaseJson(tag = "epinal-test-v6"),
+            releaseJson(tag = "kotlin-v1.0.5"),
+        )
+        assertNull(UpdateCheck.parseReleases(body, installedBuild = 5))
+        assertNull(UpdateCheck.parseReleases(listJson(releaseJson(tag = "kotlin-v1.0.4")), installedBuild = 7))
     }
 
     @Test
-    fun unknownTagRejected() {
-        assertThrows(IllegalArgumentException::class.java) {
-            UpdateCheck.parseRelease(releaseJson(tag = "v2.0.0"), installedBuild = 1)
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            UpdateCheck.parseRelease(releaseJson(tag = "epinal-test-v7"), installedBuild = 1)
-        }
+    fun draftsIgnored() {
+        assertNull(UpdateCheck.parseReleases(listJson(releaseJson(draft = true)), installedBuild = 1))
     }
 
     @Test
     fun wrongDownloadHostRejected() {
         assertThrows(IllegalArgumentException::class.java) {
-            UpdateCheck.parseRelease(
-                releaseJson(url = "https://evil.example.com/Epinal.apk"),
+            UpdateCheck.parseReleases(
+                listJson(releaseJson(url = "https://evil.example.com/Epinal.apk")),
                 installedBuild = 1,
             )
         }
@@ -66,19 +75,19 @@ class UpdateCheckTest {
 
     @Test
     fun missingOrBadDigestRejected() {
-        val noDigest = releaseJson().replace(Regex("\"digest\"\\s*:\\s*\"[^\"]+\",?"), "")
+        val noDigest = listJson(releaseJson().replace(Regex("\"digest\"\\s*:\\s*\"[^\"]+\",?"), ""))
         assertThrows(IllegalArgumentException::class.java) {
-            UpdateCheck.parseRelease(noDigest, installedBuild = 1)
+            UpdateCheck.parseReleases(noDigest, installedBuild = 1)
         }
-        val badDigest = releaseJson(digest = "md5:" + "c".repeat(32))
+        val badDigest = listJson(releaseJson(digest = "md5:" + "c".repeat(32)))
         assertThrows(IllegalArgumentException::class.java) {
-            UpdateCheck.parseRelease(badDigest, installedBuild = 1)
+            UpdateCheck.parseReleases(badDigest, installedBuild = 1)
         }
     }
 
     @Test
-    fun draftIsNotAnUpdate() {
-        assertNull(UpdateCheck.parseRelease(releaseJson(draft = true), installedBuild = 1))
+    fun unknownTagFamilyMeansNoUpdate() {
+        assertNull(UpdateCheck.parseReleases(listJson(releaseJson(tag = "v2.0.0")), installedBuild = 1))
     }
 
     @Test

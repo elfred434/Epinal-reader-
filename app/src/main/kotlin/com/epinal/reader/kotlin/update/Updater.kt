@@ -7,6 +7,7 @@ import androidx.core.content.FileProvider
 import com.epinal.core.AppUpdate
 import com.epinal.core.Hashes
 import com.epinal.core.UpdateCheck
+import com.epinal.reader.kotlin.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -21,7 +22,12 @@ import java.net.URL
 object Updater {
 
     suspend fun check(context: Context): AppUpdate? = withContext(Dispatchers.IO) {
-        val conn = (URL(UpdateCheck.API_LATEST).openConnection() as HttpURLConnection).apply {
+        val url = UpdateCheck.apiReleases(
+            owner = BuildConfig.UPDATE_REPO_OWNER,
+            repo = BuildConfig.UPDATE_REPO_NAME,
+            prefix = BuildConfig.UPDATE_TAG_PREFIX,
+        )
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
             readTimeout = 20_000
             setRequestProperty("Accept", "application/vnd.github+json")
@@ -36,7 +42,12 @@ object Updater {
             } catch (_: Exception) {
                 0
             }
-            UpdateCheck.parseRelease(body, installed)
+            UpdateCheck.parseReleases(
+                body, installed,
+                owner = BuildConfig.UPDATE_REPO_OWNER,
+                repo = BuildConfig.UPDATE_REPO_NAME,
+                prefix = BuildConfig.UPDATE_TAG_PREFIX,
+            )
         } finally {
             conn.disconnect()
         }

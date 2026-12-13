@@ -23,6 +23,7 @@
     <string name="ajouter_la_suite">Ajouter la suite</string>
     <string name="exporter_le_livre">Exporter le livre EPUB</string>
     <string name="transfert_position">Transférer la position</string>
+    <string name="retablir_la_version_precedente">Rétablir la version précédente</string>
     <string name="supprimer_le_livre">Supprimer le livre</string>
     <string name="supprimer_confirmation">Supprimer ce livre de la bibliothèque ? Le fichier d’origine n’est pas touché.</string>
 

@@ -224,6 +224,7 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.ajouter_la_suite),
             getString(R.string.exporter_le_livre),
             getString(R.string.transfert_position),
+            getString(R.string.retablir_la_version_precedente),
             getString(R.string.supprimer_le_livre),
         )
         if (book.novelSlug != null && !book.downloaded) {
@@ -263,6 +264,17 @@ class MainActivity : AppCompatActivity() {
                 createDocument.launch("${book.title}.epub")
             }
             getString(R.string.transfert_position) -> showTransferDialog(book)
+            getString(R.string.retablir_la_version_precedente) -> {
+                if (library.previousFile(book).isFile) {
+                    startActivity(
+                        Intent(this, BookUpdateReviewActivity::class.java)
+                            .putExtra(BookUpdateReviewActivity.EXTRA_BOOK_ID, book.id)
+                            .putExtra(BookUpdateReviewActivity.EXTRA_RESTORE, true)
+                    )
+                } else {
+                    toast(getString(R.string.epub_precedent_manquant))
+                }
+            }
             getString(R.string.supprimer_le_livre) -> confirmDelete(book)
         }
     }
